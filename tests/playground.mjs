@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {run,LanguageError} from "../docs/interpreter.mjs";
 import {examples} from "../docs/examples.mjs";
 const cases=[
@@ -27,7 +28,7 @@ const errors=[
  ["print 1/0;",/division by zero/],["print x;",/undefined variable/],["print true+1;",/requires integers/],
  ["if 1 {}",/expected a boolean/],["let x=1; let x=2;",/already declared/],["x=1;",/undefined variable/],
  ["return 1;",/return outside/],["fn f(x,x) {}",/duplicate parameter/],["fn f() {} fn f() {}",/already declared/],
- ["fn f(x) {} f();",/expects 1 arguments/],["f();",/undefined function/],["print 1",/expected ';'/],
+ ["fn f(x) {} f();",/expects 1 arguments/],["f();",/undefined function/],["print 1; print 2",/expected ';'/],
  ["while true {",/expected '}'/],["print @;",/unexpected character/],['print "\\q";',/invalid string/],
  ["if true { fn f() {} }",/top level/],["if true { let x=1; } print x;",/undefined variable/],
  ["// comment\nprint unknown;",/2:7: undefined variable/],[examples.error.source,/3:11: division by zero/],
@@ -36,3 +37,14 @@ const errors=[
 for(const [src,expected] of cases)assert.deepEqual(run(src),expected,src);
 for(const [src,expected] of errors)assert.throws(()=>run(src),e=>e instanceof LanguageError&&expected.test(e.message),src);
 console.log(`${cases.length+errors.length} browser runtime cases passed.`);
+
+const shared=JSON.parse(readFileSync(new URL("./readable_cases.json",import.meta.url),"utf8"));
+for(const c of shared){
+  if(c.error)assert.throws(()=>run(c.source),e=>e instanceof LanguageError&&e.message.includes(c.error),c.name);
+  else assert.deepEqual(run(c.source),c.output,c.name);
+}
+assert.deepEqual(run(examples.variables.source),["Hello, Luis","42"]);
+assert.deepEqual(run(examples.access.source),["Access granted"]);
+assert.deepEqual(run(examples.expenses.source),["Total:","32"]);
+assert.deepEqual(run(examples.classic.source),["120"]);
+console.log(`${shared.length} shared readable cases and 4 new example checks passed.`);

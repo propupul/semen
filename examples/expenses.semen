@@ -1,0 +1,10 @@
+// Total a list of expenses.
+let expenses be [10, 15, 7]
+let total be 0
+
+for each expense in expenses
+    set total to total plus expense
+end
+
+print "Total:"
+print total

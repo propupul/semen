@@ -1,30 +1,30 @@
-// Independent, bounded browser implementation of Semen 0.1.x.
-export const VERSION = "0.1.1";
+// Independent, bounded browser implementation of Semen 0.2.0.
+export const VERSION = "0.2.0";
 export class LanguageError extends Error {}
 const keyword = new Set("let fn return if else while print true false nil".split(" "));
 const precedence = {"||":1,"&&":2,"==":3,"!=":3,"<":4,"<=":4,">":4,">=":4,"+":5,"-":5,"*":6,"/":6,"%":6};
 const fail=(t,m)=>{throw new LanguageError(t.line+":"+t.col+": "+m);};
 const quote = s => "'" + s + "'";
-function lex(src) {
+function lex(src,keepNewlines=false) {
   if (src.length>20000) throw new LanguageError("Playground source limit: 20,000 characters.");
-  const regex = /[ \t\r]+|\n|\/\/[^\n]*|"(?:[^"\\\r\n]|\\[^\r\n])*"|[0-9]+|[A-Za-z_][A-Za-z_0-9]*|==|!=|<=|>=|&&|\|\||[+*/%<>=!;(),{}-]|[^]/gy;
+  const regex = /[ \t\r]+|\n|\/\/[^\n]*|"(?:[^"\\\r\n]|\\[^\r\n])*"|[0-9]+|[A-Za-z_][A-Za-z_0-9]*|==|!=|<=|>=|&&|\|\||[+*/%<>=!;(),{}\[\]-]|[^]/gy;
   const tokens=[]; let line=1,col=1;
   while (regex.lastIndex<src.length) {
     let m=regex.exec(src); if(!m) throw new LanguageError("Unable to tokenize source");
-    const v=m[0], t={v,line,col,k:v}; col+=v.length;
-    if(v==="\n"){line++;col=1;continue;}
+    const v=m[0], t={v,line,col,k:v}; col+=[...v].length;
+    if(v==="\n"){if(keepNewlines)tokens.push({...t,k:"NEWLINE"});line++;col=1;continue;}
     if (/^[ \t\r]/.test(v)||v.startsWith("//")) continue;
     if(v.startsWith('"')&&v.length>=2)t.k="STRING";
     else if (/^[0-9]+$/.test(v))t.k="NUMBER";
     else if (/^[A-Za-z_]/.test(v))t.k=keyword.has(v)?v:"NAME";
-    else if (!/^(==|!=|<=|>=|&&|\|\||[+*/%<>=!;(),{}-])$/.test(v))fail(t,"unexpected character "+quote(v));
+    else if (!/^(==|!=|<=|>=|&&|\|\||[+*/%<>=!;(),{}\[\]-])$/.test(v))fail(t,"unexpected character "+quote(v));
     tokens.push(t);
   }
   tokens.push({k:"EOF",v:"",line,col}); return tokens;
 }
 
 class Parser {
-  constructor(src){this.tokens=lex(src);this.i=0;this.inFn=false;}
+  constructor(src,tokens=null){this.tokens=tokens||lex(src);this.i=0;this.inFn=false;}
   peek(){return this.tokens[this.i];}
   take(){const t=this.peek();if(t.k!=="EOF")this.i++;return t;}
   accept(k){return this.peek().k===k?this.take():null;}
@@ -47,50 +47,119 @@ class Parser {
     if(t.k==="fn")fail(t,"functions must be declared at top level");
     const value=this.expr();this.need(";");return {kind:"expr",t,value};
   }
+  operator(){return [this.peek().k,1];}
+  unary(t){return t.k==="-"||t.k==="!"?t.k:null;}
+  validateName(t){}
   expr(min=1){
     const t=this.take();let left;
     if(t.k==="NUMBER"){if(t.v.length>4096)fail(t,"playground integer limit");left={kind:"literal",t,value:BigInt(t.v)};}
     else if(t.k==="STRING"){let v;try{v=JSON.parse(t.v);if(/\p{Surrogate}/u.test(v))throw Error();}catch{fail(t,"invalid string literal");}left={kind:"literal",t,value:v};}
     else if(["true","false","nil"].includes(t.k))left={kind:"literal",t,value:t.k==="true"?true:t.k==="false"?false:null};
-    else if(t.k==="NAME"){left={kind:"name",t};if(this.accept("(")){const args=[];if(this.peek().k!==")")do{args.push(this.expr());}while(this.accept(","));this.need(")");left={kind:"call",t,args};}}
-    else if(t.k==="-"||t.k==="!")left={kind:"unary",t,value:this.expr(7)};
+    else if(this.unary(t))left={kind:"unary",t:{...t,k:this.unary(t)},value:this.expr(t.v==="not"?3:7)};
+    else if(t.k==="NAME"){this.validateName(t);left={kind:"name",t};if(this.accept("(")){const args=[];if(this.peek().k!==")")do{args.push(this.expr());}while(this.accept(","));this.need(")");left={kind:"call",t,args};}}
+    else if(t.k==="["){const values=[];if(this.peek().k!=="]")do{values.push(this.expr());}while(this.accept(","));this.need("]");left={kind:"list",t,values};}
     else if(t.k==="("){left=this.expr();this.need(")");}
     else fail(t,"expected expression, got "+quote(t.v||"end of file"));
-    while((precedence[this.peek().k]||0)>=min){const op=this.take();left={kind:"binary",t:op,left,right:this.expr(precedence[op.k]+1)};}
+    while(true){const [k,count]=this.operator();if((precedence[k]||0)<min)break;const op={...this.take(),k};for(let i=1;i<count;i++)this.take();left={kind:"binary",t:op,left,right:this.expr(precedence[k]+1)};}
     return left;
   }
 }
 
+const phrases=[
+  [["is","at","least"],">="],[["is","at","most"],"<="],
+  [["is","greater","than"],">"],[["is","less","than"],"<"],
+  [["is","not"],"!="],[["divided","by"],"/"],[["is"],"=="],
+  [["plus"],"+"],[["minus"],"-"],[["times"],"*"],[["modulo"],"%"],
+  [["and"],"&&"],[["or"],"||"]
+];
+const reserved=new Set("be set to define otherwise end for each in is at least most greater less than not plus minus times divided by modulo and or".split(" "));
+class ReadableParser extends Parser {
+  word(word){const t=this.peek();return t.v===word&&(t.k==="NAME"||t.k===word);}
+  acceptWord(word){return this.word(word)?this.take():null;}
+  needWord(word,context=""){if(!this.word(word))fail(this.peek(),"expected "+quote(word)+(context?" "+context:""));return this.take();}
+  validateName(t){if(reserved.has(t.v))fail(t,quote(t.v)+" is a reserved word in readable syntax; choose another name");}
+  name(){const t=this.need("NAME");this.validateName(t);return t;}
+  operator(){for(const [words,k] of phrases)if(words.every((word,i)=>this.tokens[this.i+i]?.v===word))return [k,words.length];return super.operator();}
+  unary(t){return t.k==="NAME"&&t.v==="not"?"!":super.unary(t);}
+  skipLines(){while(this.accept("NEWLINE")){}}
+  lineEnd(header=false){if(this.accept("NEWLINE"))this.skipLines();else if(this.peek().k!=="EOF"||header)fail(this.peek(),"expected the end of this line; put each instruction on its own line");}
+  program(){this.skipLines();const b=[];while(this.peek().k!=="EOF")b.push(this.word("define")?this.fn():this.stmt());return b;}
+  body(opening,allowOtherwise=false){
+    const b=[];while(!this.word("end")&&!(allowOtherwise&&this.word("otherwise"))){if(this.peek().k==="EOF")fail(opening,"missing 'end' for this "+opening.v+" block");b.push(this.stmt());}return b;
+  }
+  close(){this.needWord("end");this.lineEnd();}
+  fn(){
+    const t=this.needWord("define"),name=this.name(),params=[];this.need("(");
+    if(this.peek().k!==")")do{const p=this.name();if(params.includes(p.v))fail(p,"duplicate parameter");params.push(p.v);}while(this.accept(","));
+    this.need(")");this.lineEnd(true);this.inFn=true;const body=this.body(t);this.inFn=false;this.close();return {kind:"fn",t,name,params,body};
+  }
+  stmt(){
+    const t=this.peek();
+    if(this.accept("let")){const name=this.name();this.needWord("be","after the variable name");const value=this.expr();this.lineEnd();return {kind:"let",t,name,value};}
+    if(this.acceptWord("set")){const name=this.name();this.needWord("to","after the variable name");const value=this.expr();this.lineEnd();return {kind:"assign",t,name,value};}
+    if(this.accept("print")){const value=this.expr();this.lineEnd();return {kind:"print",t,value};}
+    if(this.accept("return")){if(!this.inFn)fail(t,"return outside a function");const value=["NEWLINE","EOF"].includes(this.peek().k)?{kind:"literal",t,value:null}:this.expr();this.lineEnd();return {kind:"return",t,value};}
+    if(this.accept("if")){const cond=this.expr();this.lineEnd(true);const yes=this.body(t,true);let no=[];if(this.acceptWord("otherwise")){this.lineEnd(true);no=this.body(t);}this.close();return {kind:"if",t,cond,yes,no};}
+    if(this.accept("while")){const cond=this.expr();this.lineEnd(true);const body=this.body(t);this.close();return {kind:"while",t,cond,body};}
+    if(this.acceptWord("for")){this.needWord("each","after 'for'");const name=this.name();this.needWord("in","after the loop variable");const items=this.expr();this.lineEnd(true);const body=this.body(t);this.close();return {kind:"for",t,name,items,body};}
+    if(this.word("define")||t.k==="fn")fail(t,"functions must be declared at top level; use 'define name(...)'");
+    if(this.word("otherwise")||this.word("end"))fail(t,"unexpected "+quote(t.v)+"; check which block it belongs to");
+    const value=this.expr();this.lineEnd();return {kind:"expr",t,value};
+  }
+}
+function parseSource(source){
+  const tokens=lex(source,true);
+  return tokens.some(t=>[";","{","}"].includes(t.k))
+    ? new Parser(source,tokens.filter(t=>t.k!=="NEWLINE")).program()
+    : new ReadableParser(source,tokens).program();
+}
+
 class Scope{
   constructor(parent=null){this.parent=parent;this.values=new Map();}
-  lookup(t){for(let e=this;e;e=e.parent)if(e.values.has(t.v))return e;fail(t,"undefined variable "+quote(t.v));}
+  lookup(t){for(let e=this;e;e=e.parent)if(e.values.has(t.v))return e;fail(t,"undefined variable "+quote(t.v)+"; create it before using it");}
   define(t,v){if(this.values.has(t.v))fail(t,"variable "+quote(t.v)+" already declared in this scope");this.values.set(t.v,v);}
 }
 class Returned{constructor(value){this.value=value;}}
 const bool=(t,v)=>{if(typeof v!=="boolean")fail(t,"expected a boolean");return v;};
-const display=v=>v===null?"nil":String(v);
+const scalar=v=>v===null?"nil":String(v);
+function display(t,v,tick){
+  if(!Array.isArray(v))return scalar(v);
+  const chunks=[];let size=0;
+  const add=s=>{size+=s.length;if(size>32000)fail(t,"playground output limit reached");chunks.push(s);};
+  function visit(value){tick(t);if(Array.isArray(value)){add("[");for(let i=0;i<value.length;i++){if(i)add(", ");visit(value[i]);}add("]");}else add(typeof value==="string"?JSON.stringify(value):scalar(value));}
+  visit(v);return chunks.join("");
+}
+function equalValues(t,a,b,tick){
+  tick(t);
+  if(a===b)return true;
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++)if(!equalValues(t,a[i],b[i],tick))return false;
+  return true;
+}
 const floor=(a,b)=>{const q=a/b,r=a%b;return r!==0n&&((a<0n)!==(b<0n))?q-1n:q;};
 const bounded=(t,v)=>{if(typeof v==="bigint"&&String(v).length>4097)fail(t,"playground integer limit");if(typeof v==="string"&&v.length>32000)fail(t,"playground string limit");return v;};
 
 export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{}}={}){
   let remaining=maxSteps,depth=0,outputSize=0; const lines=[],global=new Scope(),functions=new Map();
   const tick=t=>{if(--remaining<0)fail(t,"playground execution limit reached");};
-  const parsed=new Parser(source).program();
+  const parsed=parseSource(source);
   for(const n of parsed)if(n.kind==="fn"){if(functions.has(n.name.v))fail(n.name,"function "+quote(n.name.v)+" already declared");functions.set(n.name.v,n);}
   function execute(body,env){
     for(const n of body){const {kind,t}=n;tick(t);
       if(kind==="let")env.define(n.name,evaluate(n.value,env));
       else if(kind==="assign"){const target=env.lookup(n.name);target.values.set(n.name.v,evaluate(n.value,env));}
-      else if(kind==="print"){const line=display(evaluate(n.value,env));outputSize+=line.length+1;if(outputSize>32000||lines.length>=1000)fail(t,"playground output limit reached");lines.push(line);onOutput(line);}
+      else if(kind==="print"){const line=display(t,evaluate(n.value,env),tick);outputSize+=line.length+1;if(outputSize>32000||lines.length>=1000)fail(t,"playground output limit reached");lines.push(line);onOutput(line);}
       else if(kind==="expr")evaluate(n.value,env);
       else if(kind==="return")throw new Returned(evaluate(n.value,env));
       else if(kind==="if")execute(bool(t,evaluate(n.cond,env))?n.yes:n.no,new Scope(env));
       else if(kind==="while")while(bool(t,evaluate(n.cond,env)))execute(n.body,new Scope(env));
+      else if(kind==="for"){const items=evaluate(n.items,env);if(!Array.isArray(items))fail(t,"for each expects a list; use square brackets, such as [1, 2, 3]");for(const item of items){tick(t);const local=new Scope(env);local.define(n.name,item);execute(n.body,local);}}
     }
   }
   function evaluate(n,env){
     const {kind,t}=n;tick(t);
     if(kind==="literal")return n.value;
+    if(kind==="list")return n.values.map(item=>evaluate(item,env));
     if(kind==="name")return env.lookup(t).values.get(t.v);
     if(kind==="call"){
       const f=functions.get(t.v);if(!f)fail(t,"undefined function "+quote(t.v));if(f.params.length!==n.args.length)fail(t,t.v+" expects "+f.params.length+" arguments, got "+n.args.length);
@@ -105,10 +174,10 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{}}={}){
     if(op==="&&")return bool(t,l)&&bool(t,evaluate(n.right,env));
     if(op==="||")return bool(t,l)||bool(t,evaluate(n.right,env));
     const r=evaluate(n.right,env);
-    if(op==="=="||op==="!=")return op==="=="?l===r:l!==r;
+    if(op==="=="||op==="!="){const same=equalValues(t,l,r,tick);return op==="=="?same:!same;}
     if(op==="+"&&typeof l==="string"&&typeof r==="string")return bounded(t,l+r);
     if(typeof l!=="bigint"||typeof r!=="bigint")fail(t,"operator "+quote(op)+" requires integers"+(op==="+"?" or two strings":""));
-    if((op==="/"||op==="%")&&r===0n)fail(t,"division by zero");
+    if((op==="/"||op==="%")&&r===0n)fail(t,"division by zero; choose a divisor other than zero");
     switch(op){case "+":return bounded(t,l+r);case "-":return bounded(t,l-r);case "*":return bounded(t,l*r);case "/":return floor(l,r);case "%":return l-floor(l,r)*r;case "<":return l<r;case "<=":return l<=r;case ">":return l>r;case ">=":return l>=r;default:fail(t,"unknown operator");}
   }
   execute(parsed.filter(n=>n.kind!=="fn"),global);return lines;

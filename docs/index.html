@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Semen: the unofficial spiritual successor to Blood. An independent experimental programming language with a live browser playground.">
+  <meta name="description" content="Semen: the unofficial spiritual successor to Blood. English-like programming for everyone, with a live browser playground.">
   <meta name="theme-color" content="#101211">
   <title>Semen — the next generation of programming</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -14,7 +14,7 @@
     <div class="nav wrap">
       <a class="brand" href="#top" aria-label="Semen home">semen<span>.</span></a>
       <nav aria-label="Main navigation">
-        <a href="#playground">Playground</a><a href="#language">Language</a><a href="#roadmap">Roadmap</a>
+        <a href="#playground">Playground</a><a href="#first-time">Learn</a><a href="#roadmap">Roadmap</a>
       </nav>
       <a class="git-link" href="https://github.com/propupul/semen">GitHub</a>
     </div>
@@ -22,30 +22,30 @@
   <main id="top">
     <section class="hero wrap">
       <div class="hero-main">
-        <div class="version"><span class="version-dot"></span> SEMEN 0.1.1 <span class="version-divider"></span> CONCEPTION</div>
+        <div class="version"><span class="version-dot"></span> SEMEN 0.2.0 <span class="version-divider"></span> FERTILIZATION</div>
         <h1>Blood walked so<br><span>Semen could swim.</span></h1>
-        <p class="hero-description">The unofficial spiritual successor to Blood. An actual programming language born from a deeply questionable naming convention.</p>
+        <p class="hero-description">A programming language so intuitive, even your first time feels natural. No experience necessary.</p>
         <div class="hero-actions">
           <a class="button primary" href="#playground">Try the playground</a>
           <a class="button secondary" href="https://github.com/propupul/semen">View source</a>
         </div>
       </div>
       <div class="hero-aside" aria-label="Language properties">
-        <div class="aside-label">THE NEXT GENERATION</div>
-        <div class="signal"><div><strong>Independent</strong><small>No shared DNA with Blood.</small></div></div>
-        <div class="signal"><div><strong>Executable</strong><small>The interpreter actually works.</small></div></div>
-        <div class="signal"><div><strong>Experimental</strong><small>No premature benchmark claims.</small></div></div>
+        <div class="aside-label">OUR MISSION</div>
+        <div class="signal"><div><strong>Understandable to everyone</strong><small>If you can read it, you can reproduce it.</small></div></div>
+        <div class="signal"><div><strong>Actually executable</strong><small>The name is the joke. The code works.</small></div></div>
+        <div class="signal"><div><strong>Independent</strong><small>No shared DNA with Blood. No premature optimization.</small></div></div>
       </div>
     </section>
 
     <section class="playground-section wrap" id="playground">
-      <div class="section-heading"><div><h2>Reproduction lab.</h2><p>Write code. Run it. Reproduce the results.</p></div><span class="runtime-label"><span class="live-dot"></span> Browser runtime</span></div>
+      <div class="section-heading"><div><h2>Reproduction lab.</h2><p>Read it. Run it. Reproduce the results.</p></div><span class="runtime-label"><span class="live-dot"></span> Browser runtime</span></div>
       <div class="lab">
         <div class="lab-toolbar">
           <div class="file-label"><span class="file-icon">S</span><span>main.semen</span></div>
           <div class="lab-controls">
             <label class="sr-only" for="example">Example program</label>
-            <select id="example"><option value="factorial">Factorial</option><option value="hello">Hello world</option><option value="fibonacci">Fibonacci</option><option value="branching">Conditions &amp; functions</option><option value="error">Error reporting</option></select>
+            <select id="example"><option value="access">Make a decision</option><option value="hello">First words</option><option value="variables">Remember a value</option><option value="expenses">Work through a list</option><option value="factorial">Factorial</option><option value="fibonacci">Fibonacci</option><option value="branching">Conditions &amp; functions</option><option value="error">Error reporting</option><option value="classic">Classic 0.1 syntax</option></select>
             <button id="reset" class="mini-button" type="button">Reset</button>
             <button id="copy-code" class="mini-button" type="button">Copy</button>
             <button id="download" class="mini-button" type="button">Download</button>
@@ -71,51 +71,71 @@
             <div class="output-status"><span id="status" role="status">Ready</span><span id="timing"></span></div>
           </div>
         </div>
-        <div class="lab-footer"><span>Runs locally in your browser. No code leaves your device.</span><span>Experimental · v0.1.1</span></div>
+        <div class="lesson-hint" id="lesson-hint" hidden><strong>Try this:</strong> <span id="lesson-text"></span></div>
+        <div class="lab-footer"><span>Runs locally in your browser. No code leaves your device.</span><span>Experimental · v0.2.0</span></div>
       </div>
     </section>
 
+    <section class="tutorial-section wrap" id="first-time">
+      <div class="section-heading"><div><h2>Your first time with Semen.</h2><p>Four small lessons. No previous programming experience required.</p></div></div>
+      <div class="lesson-grid">
+        <article class="lesson-card"><span class="lesson-step">01 / FIRST WORDS</span><h3>Say something.</h3><p>Start with a message. Change the words and see your own output.</p><pre><code><span class="kw">print</span> <span class="str">"Hello, world!"</span></code></pre><button type="button" class="mini-button lesson-button" data-lesson="hello" aria-label="Try first words lesson">Try this lesson</button></article>
+        <article class="lesson-card"><span class="lesson-step">02 / VARIABLES</span><h3>Remember a value.</h3><p>Give something a name so you can use it again later.</p><pre><code><span class="kw">let</span> name <span class="kw">be</span> <span class="str">"Luis"</span>
+<span class="kw">print</span> <span class="str">"Hello, "</span> <span class="kw">plus</span> name</code></pre><button type="button" class="mini-button lesson-button" data-lesson="variables" aria-label="Try variables lesson">Try this lesson</button></article>
+        <article class="lesson-card"><span class="lesson-step">03 / CONDITIONS</span><h3>Make a decision.</h3><p>Give Semen a rule, and it follows the appropriate path.</p><pre><code><span class="kw">let</span> age <span class="kw">be</span> <span class="num">18</span>
+<span class="kw">if</span> age <span class="kw">is at least</span> <span class="num">18</span>
+    <span class="kw">print</span> <span class="str">"Access granted"</span>
+<span class="kw">end</span></code></pre><button type="button" class="mini-button lesson-button" data-lesson="access" aria-label="Try conditions lesson">Try this lesson</button></article>
+        <article class="lesson-card"><span class="lesson-step">04 / LISTS</span><h3>Do it for each item.</h3><p>Let a loop repeat an instruction for every item in a collection.</p><pre><code><span class="kw">for each</span> item <span class="kw">in</span> [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>]
+    <span class="kw">print</span> item
+<span class="kw">end</span></code></pre><button type="button" class="mini-button lesson-button" data-lesson="expenses" aria-label="Try lists lesson">Try this lesson</button></article>
+      </div>
+      <p class="tutorial-foot">The goal isn't to memorize syntax. It's to understand what the program will do before you run it.</p>
+    </section>
+
     <section class="language-section wrap" id="language">
-      <div class="section-heading"><div><h2>Real language.<br>Ridiculous name.</h2><p>Small, expressive, and intentionally uncomplicated.</p></div></div>
+      <div class="section-heading"><div><h2>Real language.<br>Ridiculous name.</h2><p>We take software development seriously. We take ourselves considerably less seriously.</p></div></div>
       <div class="language-grid">
         <article class="language-cell">
           <span class="feature-mark">λ</span><h3>Functions &amp; recursion</h3>
-          <p>Named functions, lexical scope, and the ability to reproduce calls across multiple generations.</p>
-          <pre><code><span class="kw">fn</span> square(n) {
-    <span class="kw">return</span> n * n;
-}</code></pre>
+          <p>Give a reusable instruction a name. Existing classic Semen programs still work.</p>
+          <pre><code><span class="kw">define</span> square(n)
+    <span class="kw">return</span> n <span class="kw">times</span> n
+<span class="kw">end</span></code></pre>
         </article>
         <article class="language-cell">
           <span class="feature-mark">↻</span><h3>Loops &amp; conditions</h3>
-          <p>Mutable variables, strict boolean conditions, and ordinary control flow.</p>
-          <pre><code><span class="kw">let</span> n = <span class="num">0</span>;
-<span class="kw">while</span> n &lt; <span class="num">3</span> {
-    <span class="kw">print</span> n;
-    n = n + <span class="num">1</span>;
-}</code></pre>
+          <p>Read the logic like ordinary English. No required semicolons or curly brackets.</p>
+          <pre><code><span class="kw">let</span> n <span class="kw">be</span> <span class="num">0</span>
+<span class="kw">while</span> n <span class="kw">is less than</span> <span class="num">3</span>
+    <span class="kw">print</span> n
+    <span class="kw">set</span> n <span class="kw">to</span> n <span class="kw">plus</span> <span class="num">1</span>
+<span class="kw">end</span></code></pre>
         </article>
         <article class="language-cell">
           <span class="feature-mark">!</span><h3>Readable diagnostics</h3>
           <p>When something goes wrong, find the source location. Reproduction steps are appreciated.</p>
-          <pre><code><span class="kw">print</span> <span class="num">1</span> / <span class="num">0</span>;
+          <pre><code><span class="kw">print</span> <span class="num">1</span> <span class="kw">divided by</span> <span class="num">0</span>
 
-<span class="err">1:9: division by zero</span></code></pre>
+<span class="err">Line 1, column 9:
+Division by zero.</span></code></pre>
         </article>
       </div>
       <div class="install">
-        <div><h3>Get it running.</h3><p>Python 3.9+ is all you need for the original interpreter. The browser playground is a bounded JavaScript implementation.</p>
+        <div><h3>Get it running.</h3><p>Python 3.9+ is all you need for the command-line interpreter. The browser playground is a bounded JavaScript implementation of the same language.</p>
           <a class="text-link" href="https://github.com/propupul/semen#language-reference">Read the language reference</a></div>
         <div class="terminal"><div class="terminal-head"><span>TERMINAL</span><button class="mini-button" id="copy-install" type="button">Copy</button></div><pre id="install-code">git clone https://github.com/propupul/semen.git
 cd semen
-python3 semen.py examples/hello.semen</pre></div>
+python3 semen.py examples/first_time.semen</pre></div>
       </div>
     </section>
 
     <section class="roadmap-section wrap" id="roadmap">
       <div class="section-heading"><div><h2>From conception<br>to delivery.</h2><p>An ambitious roadmap for an extremely unserious origin story.</p></div><span class="roadmap-note">Planned milestones</span></div>
       <div class="roadmap">
-        <div class="milestone current"><span class="milestone-version">0.1</span><div><h3>Conception</h3><p>Working interpreter, language docs, playground</p></div><span class="milestone-state">Available</span></div>
-        <div class="milestone"><span class="milestone-version">0.2</span><div><h3>Fertilization</h3><p>Collections and additional built-ins</p></div><span class="milestone-state">Planned</span></div>
+        <div class="milestone"><span class="milestone-version">0.1</span><div><h3>Conception</h3><p>Working interpreter, language docs, playground</p></div><span class="milestone-state">Available</span></div>
+        <div class="milestone current"><span class="milestone-version">0.2</span><div><h3>Fertilization</h3><p>Readable syntax, lists, loops, beginner lessons</p></div><span class="milestone-state">Available</span></div>
+        <div class="milestone"><span class="milestone-version">0.2+</span><div><h3>Getting practical</h3><p>Explore data processing and explicit, permission-based automation</p></div><span class="milestone-state">Planned</span></div>
         <div class="milestone"><span class="milestone-version">0.3</span><div><h3>Multiplication</h3><p>Concurrency experiments</p></div><span class="milestone-state">Planned</span></div>
         <div class="milestone"><span class="milestone-version">0.5</span><div><h3>Maturation</h3><p>Explore type checking and bytecode</p></div><span class="milestone-state">Planned</span></div>
         <div class="milestone"><span class="milestone-version">1.0</span><div><h3>Delivery</h3><p>Explore native compilation</p></div><span class="milestone-state">Aspirational</span></div>
@@ -123,7 +143,7 @@ python3 semen.py examples/hello.semen</pre></div>
     </section>
   </main>
   <footer>
-    <div class="wrap footer-inner"><div><a class="brand" href="#top">semen<span>.</span></a><p>Designed from conception.</p></div><div class="footer-right"><a href="https://github.com/propupul/semen">Source code</a><a href="https://github.com/propupul/semen/issues">Report a bug</a><p>An independent parody project. Not affiliated with Blood, Anomaly, or OpenCode.</p></div></div>
+    <div class="wrap footer-inner"><div><a class="brand" href="#top">semen<span>.</span></a><p>Designed from conception.</p></div><div class="footer-right"><a href="https://github.com/propupul/semen">Source code</a><a href="https://github.com/propupul/semen/issues">Report a bug</a><p>An independent parody and experimental language. Not affiliated with Blood, Anomaly, or OpenCode.</p></div></div>
   </footer>
   <script type="module" src="app.mjs"></script>
 </body>

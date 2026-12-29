@@ -1,0 +1,10 @@
+// Your first time with Semen.
+let name be "World"
+print "Hello, " plus name
+
+let age be 18
+if age is at least 18
+    print "Access granted"
+otherwise
+    print "Access denied"
+end

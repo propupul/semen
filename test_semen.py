@@ -1,4 +1,6 @@
 import unittest
+import json
+from pathlib import Path
 from semen import Interpreter, LanguageError
 
 
@@ -63,7 +65,7 @@ class SemenTests(unittest.TestCase):
             ("fn f() {} fn f() {}", "already declared"),
             ("fn f(x) {} f();", "expects 1 arguments"),
             ("f();", "undefined function"),
-            ("print 1", "expected ';'"),
+            ("print 1; print 2", "expected ';'"),
             ("while true {", "expected '}'"),
             ("print @;", "unexpected character"),
             ('print "\\q";', "invalid string"),
@@ -78,6 +80,17 @@ class SemenTests(unittest.TestCase):
     def test_source_location(self):
         with self.assertRaisesRegex(LanguageError, r"2:7: undefined variable"):
             self.run_source("// comment\nprint unknown;")
+
+    def test_readable_shared_cases(self):
+        cases = json.loads((Path(__file__).parent / "tests/readable_cases.json").read_text(encoding="utf-8"))
+        for case in cases:
+            with self.subTest(name=case["name"]):
+                if "error" in case:
+                    with self.assertRaises(LanguageError) as ctx:
+                        self.run_source(case["source"])
+                    self.assertIn(case["error"], str(ctx.exception))
+                else:
+                    self.assertEqual(self.run_source(case["source"]), case["output"])
 
 
 if __name__ == "__main__":
