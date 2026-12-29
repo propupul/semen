@@ -7,13 +7,38 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 
 
 # The command-line program stays self-contained. Export this catalog for the
 # browser with tools/export_diagnostics.py. Each example is a complete program.
 # Only token spellings (never evaluated values) go into the templates.
 DIAGNOSTICS = {
+    "inclusive": ("write '{replacement}' for '{phrase}'. This includes the limit itself.",
+                  'let {name} be {value}\nif {name} {replacement} {value}\n    print "Match"\nend'),
+    "equal_to": ("use 'is' by itself to compare values. Leave out 'equal to'.",
+                 'let {name} be {value}\nif {name} is {value}\n    print "Match"\nend'),
+    "lowercase": ("keywords are lowercase. Write '{keyword}' instead of '{spelling}'.", '{block}'),
+    "index": ("Semen can't select a list item by position yet. Use 'for each' to visit every item.",
+              'let names be ["Ada", "Bob"]\nfor each name in names\n    print name\nend'),
+    "length": ("'length of' isn't supported yet. Start at zero and count once for each item.",
+               'let count be 0\nfor each item in [1, 2]\n    set count to count plus 1\nend\nprint count'),
+    "arguments": ("'{name}' needs {expected} {unit} inside the parentheses. You gave it {given}.",
+                  'define {name}({params})\n    return {result}\nend\nprint {name}({values})'),
+    "classic_arguments": ("{name} expects {expected} {unit}, got {given}. Check the values inside the parentheses.",
+                          'fn {name}({params}) {{ return {result}; }}\nprint {name}({values});'),
+    "classic_semicolon": ("expected ';' at the end of the previous instruction. Add a semicolon there.",
+                          'if true {{ print 1; }}'),
+    "classic_close": ("expected '}}' to close this block. Add a closing brace after its last instruction.",
+                      'if true {{ print 1; }}'),
+    "classic_open": ("expected '{{' before the first instruction in this block.",
+                     'if true {{ print 1; }}'),
+    "classic_equals": ("expected '=' after the variable name in classic syntax.",
+                       'let score = 5;\nprint score;'),
+    "classic_paren": ("expected ')' after the last value. Separate values with commas.",
+                      'print (2 + 3) * 4;'),
+    "classic_list": ("expected ']' after the final list item. Separate items with commas.",
+                     'print [1, 2, 3];'),
     "then_than": ("Did you mean 'is {direction} than'? Change 'then' to 'than'.",
                   'if 5 is {direction} than 3\n    print "Yes"\nend'),
     "missing_than": ("write 'is {direction} than' to compare two numbers.",
@@ -116,27 +141,88 @@ BLOCK_EXAMPLES = {
 }
 
 
+# Match token spellings at the first parse failure, never arbitrary source text.
+# Each rule records where parsing stopped and where to point within the phrase.
+# Put longer patterns before their prefixes.
+def phrase_hint(phrase, failed, point, code, **fields):
+    return {"words": phrase.split(), "failed": failed, "point": point,
+            "code": code, "fields": fields}
+
+
+PHRASE_HINTS = [
+    phrase_hint("is equal to", 2, 1, "equal_to"),
+    phrase_hint("length of", 1, 0, "length"),
+    phrase_hint("is at lease", 1, 2, "at_least"),
+    phrase_hint("is at lest", 1, 2, "at_least"),
+    phrase_hint("divided", 0, 0, "divided_by"),
+]
+for direction, replacement in (("greater", "is at least"), ("less", "is at most")):
+    PHRASE_HINTS.extend([
+        phrase_hint(f"is {direction} than or equal to", 3, 3, "inclusive", replacement=replacement),
+        phrase_hint(f"is {direction} then", 1, 2, "then_than", direction=direction),
+        phrase_hint(f"is {direction}", 1, 2, "missing_than", direction=direction),
+        phrase_hint(f"{direction} than", 0, 0, "missing_is", direction=direction),
+    ])
+
+STATEMENT_EXAMPLES = {
+    **BLOCK_EXAMPLES,
+    "let": 'let score be 5\nprint score',
+    "set": 'let score be 1\nset score to 2\nprint score',
+    "print": 'print "Hello"',
+    "return": 'define double(n)\n    return n times 2\nend\nprint double(3)',
+}
+CLASSIC_EXPECTED = {
+    ";": "classic_semicolon", "}": "classic_close", "{": "classic_open",
+    "=": "classic_equals", ")": "classic_paren", "]": "classic_list",
+}
+
+
 class LanguageError(Exception):
-    def __init__(self, message, *, code=None, example=None):
+    def __init__(self, message, *, code=None, example=None, token=None, selection=None):
         super().__init__(message)
+        self.selection = selection
+        self.token = token
         self.code = code
         self.example = example
 
 
-def problem(token, code, **fields):
+def problem(token, code, *, selection=None, **fields):
     message, example = DIAGNOSTICS[code]
     explanation = message.format(**fields)
     if len(fields.get("name", "")) > 64:
         fields["name"] = "score"
+    if code in {"arguments", "classic_arguments"} and fields["expected"] > 12:
+        fields["name"] = "smallExample"
+        example = "// A smaller example with one value\n" + example
     raise LanguageError(f"{token.line}:{token.col}: {explanation}",
-                        code=code, example=example.format(**fields))
+                        code=code, example=example.format(**fields), token=token, selection=selection) from None
 
 
 def sample_value(token):
     # Never execute the right-hand side to build a suggestion.
     if token.kind in {"NUMBER", "true", "false", "nil"} and len(token.value) <= 12:
         return token.value
+    if token.kind == "STRING":
+        if len(token.value) <= 128:
+            try:
+                json.loads(token.value).encode("utf-8")
+                return token.value  # Keep the original JSON quotes and escapes.
+            except (ValueError, UnicodeError):
+                pass
+        return '"Example"'
     return "3"
+
+
+def wrong_arity(token, expected, given, readable):
+    # Keep the standalone teaching example small even for huge definitions.
+    count = expected if expected <= 12 else 1
+    params = [f"x{i + 1}" for i in range(count)]
+    unit = "value" if readable else "argument"
+    problem(token, "arguments" if readable else "classic_arguments",
+            name=token.value, expected=expected, given=given,
+            unit=unit if expected == 1 else unit + "s",
+            params=", ".join(params), values=", ".join(str(i + 1) for i in range(count)),
+            result=params[0] if params else "1")
 
 
 @dataclass(frozen=True)
@@ -227,6 +313,8 @@ class Parser:
                     if t.kind in KEYWORDS:
                         problem(t, "reserved", name=t.value)
                     problem(t, "name")
+            elif kind in CLASSIC_EXPECTED:
+                problem(t, CLASSIC_EXPECTED[kind])
             t.fail(f"expected {kind!r}, got {t.value or 'end of file'!r}")
         return self.take()
 
@@ -414,19 +502,6 @@ class ReadableParser(Parser):
         return t
 
     def operator(self):
-        # Diagnose broken phrases before the shorter 'is' consumes their prefix.
-        words_here = [t.value for t in self.tokens[self.i:self.i + 3]]
-        if words_here[:2] in (["is", "greater"], ["is", "less"]):
-            third = self.tokens[self.i + 2]
-            if third.value != "than":
-                problem(third, "then_than" if third.value == "then" else "missing_than",
-                        direction=words_here[1])
-        if words_here[:2] in (["greater", "than"], ["less", "than"]):
-            problem(self.peek(), "missing_is", direction=words_here[0])
-        if words_here in (["is", "at", "lease"], ["is", "at", "lest"]):
-            problem(self.tokens[self.i + 2], "at_least")
-        if words_here[0] == "divided" and words_here[1] != "by":
-            problem(self.peek(), "divided_by")
         for words, kind in self.PHRASES:
             end = self.i + len(words)
             if tuple(t.value for t in self.tokens[self.i:end]) == words:
@@ -561,14 +636,49 @@ class ReadableParser(Parser):
         return ("expr", t, value)
 
 
+def explain_readable_failure(tokens, error):
+    """Refine only a matching local failure. Leave valid identifiers alone."""
+    if error.code not in {"reserved", "lines", "paren", "list_comma"}:
+        return
+    i = tokens.index(error.token)
+    prev = tokens[i - 1] if i else None
+    if prev and error.code == "lines" and (i == 1 or tokens[i - 2].kind == "NEWLINE"):
+        key = prev.value.lower()
+        if key != prev.value and key in STATEMENT_EXAMPLES:
+            problem(prev, "lowercase", keyword=key, spelling=prev.value, block=STATEMENT_EXAMPLES[key])
+    if prev and error.token.kind == "[" and prev.kind in {"NAME", "]", ")"}:
+        problem(error.token, "index")
+    for rule in PHRASE_HINTS:
+        start = i - rule["failed"]
+        if start < 0 or (rule["failed"] == 0 and error.code == "reserved"):
+            continue
+        words = rule["words"]
+        end = start + len(words)
+        if [t.value for t in tokens[start:end]] != words:
+            continue
+        fields = dict(rule["fields"])
+        if rule["code"] in {"inclusive", "equal_to"}:
+            left = tokens[start - 1] if start else None
+            fields["name"] = left.value if left and left.kind == "NAME" and left.value not in ReadableParser.RESERVED else "x"
+            right = tokens[end]
+            fields["value"] = sample_value(right) if right.kind == "NUMBER" or rule["code"] == "equal_to" else "3"
+            fields["phrase"] = " ".join(words)
+            last = tokens[end - 1]
+            fields["selection"] = [tokens[start].col, last.col + len(last.value)]
+        problem(tokens[start + rule["point"]], rule["code"], **fields)
+
+
 def _prefer_readable_error(tokens):
     # Only consulted after a classic parse has failed. A trailing semicolon
     # must not turn a readable declaration into a request to write '='.
+    if any(t.kind == "fn" or (t.kind == "let" and i + 2 < len(tokens) and tokens[i + 2].kind == "=")
+           for i, t in enumerate(tokens)):
+        return False
     markers = {"be", "set", "define", "otherwise", "end", "each", "is",
                "plus", "minus", "times", "divided", "modulo", "and", "or", "not"}
     if any(t.kind == "NAME" and t.value in markers for t in tokens):
         return True
-    if any(t.kind in {"fn", "=", "{", "}"} for t in tokens):
+    if any(t.kind in {"=", "{", "}"} for t in tokens):
         return False
     return all(tokens[i + 1].kind in {"NEWLINE", "EOF"}
                for i, t in enumerate(tokens) if t.kind == ";")
@@ -583,7 +693,11 @@ def _parse(source):
         except LanguageError:
             if not _prefer_readable_error(tokens):
                 raise
-    return ReadableParser(source, tokens).program(), True
+    try:
+        return ReadableParser(source, tokens).program(), True
+    except LanguageError as error:
+        explain_readable_failure(tokens, error)
+        raise
 
 
 def parse_source(source):
@@ -721,7 +835,7 @@ class Interpreter:
                 t.fail(f"undefined function {t.value!r}")
             params, body = self.functions[t.value]
             if len(params) != len(args[0]):
-                t.fail(f"{t.value} expects {len(params)} arguments, got {len(args[0])}")
+                wrong_arity(t, len(params), len(args[0]), self.readable)
             values = [self.evaluate(arg, env) for arg in args[0]]
             local = Scope(self.global_scope)
             local.values.update(zip(params, values))

@@ -1,27 +1,51 @@
-// Independent, bounded browser implementation of Semen 0.2.2.
-export const VERSION = "0.2.2";
-import {diagnostics, blocks} from "./diagnostics.mjs";
+// Independent, bounded browser implementation of Semen 0.2.3.
+export const VERSION = "0.2.3";
+import {diagnostics, blocks, statements, classicExpected, hints, phrases} from "./diagnostics.mjs";
 
 export class LanguageError extends Error {
-  constructor(message, code=null, example=null) {
+  constructor(message, code=null, example=null, token=null, selection=null) {
     super(message);
+    this.selection=selection;
+    this.token=token;
     this.code=code;
     this.example=example;
   }
 }
 
 function problem(t,code,fields={}){
-  const format=template=>template.replace(/\{(\w+)\}/g,(_,key)=>fields[key]);
-  const [message,example]=diagnostics[code];
+  const format=template=>template.replace(/\{\{|\}\}|\{(\w+)\}/g,(match,key)=>key?fields[key]:match[0]);
+  let [message,example]=diagnostics[code];
   const explanation=format(message);
   if(fields.name?.length>64)fields={...fields,name:"score"};
-  throw new LanguageError(t.line+":"+t.col+": "+explanation,code,format(example));
+  if(["arguments","classic_arguments"].includes(code)&&fields.expected>12){
+    fields={...fields,name:"smallExample"};
+    example="// A smaller example with one value\n"+example;
+  }
+  throw new LanguageError(t.line+":"+t.col+": "+explanation,code,format(example),t,fields.selection);
 }
-const sampleValue=t=>["NUMBER","true","false","nil"].includes(t.k)&&t.v.length<=12?t.v:"3";
+function sampleValue(t){
+  if(["NUMBER","true","false","nil"].includes(t.k)&&t.v.length<=12)return t.v;
+  if(t.k==="STRING"){
+    if([...t.v].length<=128){
+      try{if(!/\p{Surrogate}/u.test(JSON.parse(t.v)))return t.v;}catch{}
+    }
+    return '"Example"';
+  }
+  return "3";
+}
+function wrongArity(t,expected,given,readable){
+  const count=expected<=12?expected:1;
+  const params=Array.from({length:count},(_,i)=>"x"+(i+1));
+  const unit=(readable?"value":"argument")+(expected===1?"":"s");
+  problem(t,readable?"arguments":"classic_arguments",{
+    name:t.v,expected,given,unit,params:params.join(", "),
+    values:params.map((_,i)=>i+1).join(", "),result:params[0]||"1"
+  });
+}
 const keyword = new Set("let fn return if else while print true false nil".split(" "));
 const precedence = {"||":1,"&&":2,"==":3,"!=":3,"<":4,"<=":4,">":4,">=":4,"+":5,"-":5,"*":6,"/":6,"%":6};
 const fail=(t,m)=>{throw new LanguageError(t.line+":"+t.col+": "+m);};
-const quote = s => "'" + s + "'";
+const quote = s => "'" + s.replaceAll("\\","\\\\") + "'";
 function lex(src,keepNewlines=false) {
   if (src.length>20000) throw new LanguageError("Playground source limit: 20,000 characters.");
   const regex = /[ \t\r]+|\n|\/\/[^\n]*|"(?:[^"\\\r\n]|\\[^\r\n])*"|[0-9]+|[A-Za-z_][A-Za-z_0-9]*|==|!=|<=|>=|&&|\|\||[+*/%<>=!;(),{}\[\]-]|[^]/gyu;
@@ -60,7 +84,7 @@ class Parser {
         if(keyword.has(t.k))problem(t,"reserved",{name:t.v});
         problem(t,"name");
       }
-    }
+    }else if(Object.hasOwn(classicExpected,k))problem(t,classicExpected[k]);
     fail(t,"expected "+quote(k)+", got "+quote(t.v||"end of file"));
   }
   program(){const b=[];while(this.peek().k!=="EOF")b.push(this.peek().k==="fn"?this.fn():this.stmt());return b;}
@@ -118,13 +142,6 @@ class Parser {
   }
 }
 
-const phrases=[
-  [["is","at","least"],">="],[["is","at","most"],"<="],
-  [["is","greater","than"],">"],[["is","less","than"],"<"],
-  [["is","not"],"!="],[["divided","by"],"/"],[["is"],"=="],
-  [["plus"],"+"],[["minus"],"-"],[["times"],"*"],[["modulo"],"%"],
-  [["and"],"&&"],[["or"],"||"]
-];
 const reserved=new Set("be set to define otherwise end for each in is at least most greater less than not plus minus times divided by modulo and or".split(" "));
 class ReadableParser extends Parser {
   get readable(){return true;}
@@ -144,13 +161,6 @@ class ReadableParser extends Parser {
   validateName(t){if(reserved.has(t.v))problem(t,"reserved",{name:t.v});}
   name(){const t=this.need("NAME");this.validateName(t);return t;}
   operator(){
-    const first=this.peek(),second=this.tokens[this.i+1],third=this.tokens[this.i+2];
-    if(first.v==="is"&&["greater","less"].includes(second.v)&&third.v!=="than"){
-      problem(third,third.v==="then"?"then_than":"missing_than",{direction:second.v});
-    }
-    if(["greater","less"].includes(first.v)&&second.v==="than")problem(first,"missing_is",{direction:first.v});
-    if(first.v==="is"&&second.v==="at"&&["lease","lest"].includes(third.v))problem(third,"at_least");
-    if(first.v==="divided"&&second.v!=="by")problem(first,"divided_by");
     for(const [words,k] of phrases)if(words.every((word,i)=>this.tokens[this.i+i]?.v===word))return [k,words.length];
     return super.operator();
   }
@@ -200,12 +210,40 @@ class ReadableParser extends Parser {
     const value=this.expr();this.lineEnd();return {kind:"expr",t,value};
   }
 }
+// Only failed parses are eligible for a phrase hint. Tokens inside strings
+// and comments cannot match these rules.
+function explainReadableFailure(tokens,error){
+  if(!["reserved","lines","paren","list_comma"].includes(error.code))return;
+  const i=tokens.indexOf(error.token),prev=tokens[i-1];
+  if(prev&&error.code==="lines"&&(i===1||tokens[i-2].k==="NEWLINE")){
+    const key=prev.v.toLowerCase();
+    if(key!==prev.v&&Object.hasOwn(statements,key))
+      problem(prev,"lowercase",{keyword:key,spelling:prev.v,block:statements[key]});
+  }
+  if(prev&&error.token.k==="["&&["NAME","]",")"].includes(prev.k))problem(error.token,"index");
+  for(const rule of hints){
+    const start=i-rule.failed;
+    if(start<0||(rule.failed===0&&error.code==="reserved")||!rule.words.every((word,n)=>tokens[start+n]?.v===word))continue;
+    const fields={...rule.fields};
+    if(["inclusive","equal_to"].includes(rule.code)){
+      const left=tokens[start-1],right=tokens[start+rule.words.length];
+      fields.name=left?.k==="NAME"&&!reserved.has(left.v)?left.v:"x";
+      fields.value=right.k==="NUMBER"||rule.code==="equal_to"?sampleValue(right):"3";
+      fields.phrase=rule.words.join(" ");
+      const last=tokens[start+rule.words.length-1];
+      fields.selection=[tokens[start].col,last.col+last.v.length];
+    }
+    problem(tokens[start+rule.point],rule.code,fields);
+  }
+}
+
 // Choose the diagnostic dialect only after ruling out a complete classic
 // program. This keeps classic identifiers like "end" and "times" valid.
 function preferReadableError(tokens){
+  if(tokens.some((t,i)=>t.k==="fn"||(t.k==="let"&&tokens[i+2]?.k==="=")))return false;
   const markers=new Set("be set define otherwise end each is plus minus times divided modulo and or not".split(" "));
   if(tokens.some(t=>t.k==="NAME"&&markers.has(t.v)))return true;
-  if(tokens.some(t=>["fn","=","{","}"].includes(t.k)))return false;
+  if(tokens.some(t=>["=","{","}"].includes(t.k)))return false;
   return tokens.every((t,i)=>t.k!==";"||["NEWLINE","EOF"].includes(tokens[i+1].k));
 }
 function parseSource(source){
@@ -218,7 +256,12 @@ function parseSource(source){
       if(!(error instanceof LanguageError)||!preferReadableError(tokens))throw error;
     }
   }
-  return [new ReadableParser(source,tokens).program(),true];
+  try{
+    return [new ReadableParser(source,tokens).program(),true];
+  }catch(error){
+    if(error instanceof LanguageError)explainReadableFailure(tokens,error);
+    throw error;
+  }
 }
 
 class Scope{
@@ -375,7 +418,8 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{},onTrace=
     if(kind==="list")return n.values.map(item=>evaluate(item,env));
     if(kind==="name")return env.lookup(t,readable).values.get(t.v);
     if(kind==="call"){
-      const f=functions.get(t.v);if(!f){if(readable)problem(t,"unknown_function",{name:t.v});fail(t,"undefined function "+quote(t.v));}if(f.params.length!==n.args.length)fail(t,t.v+" expects "+f.params.length+" arguments, got "+n.args.length);
+      const f=functions.get(t.v);if(!f){if(readable)problem(t,"unknown_function",{name:t.v});fail(t,"undefined function "+quote(t.v));}
+      if(f.params.length!==n.args.length)wrongArity(t,f.params.length,n.args.length,readable);
       const vals=n.args.map(a=>evaluate(a,env)),local=new Scope(global,"Function "+shorten(t.v));
       f.params.forEach((p,i)=>local.values.set(p,vals[i]));
       if(++depth>maxDepth)fail(t,"playground recursion limit reached");

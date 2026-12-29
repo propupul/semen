@@ -12,6 +12,6 @@ self.onmessage=({data})=>{
     self.postMessage({ok:true,lines,trace,traceLimited,ms:performance.now()-start});
   }catch(error){
     self.postMessage({ok:false,lines,trace,traceLimited,message:error.message||String(error),
-      code:error.code??null,example:error.example??null,ms:performance.now()-start});
+      code:error.code??null,selection:error.selection??null,example:error.example??null,ms:performance.now()-start});
   }
 };

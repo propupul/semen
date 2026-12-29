@@ -1,4 +1,4 @@
-# Semen 0.2.2 — Language reference
+# Semen 0.2.3 — Language reference
 
 For an introduction and examples, see the [README](README.md) and [beginner lessons](GETTING_STARTED.md).
 
@@ -17,7 +17,7 @@ Write one instruction per line. Indentation improves readability but explicit `e
 | `define square(n)` … `end` | Define a reusable function at top level |
 | `return n times n` | Send a value back from a function |
 
-Words such as `end`, `is`, `be`, `plus`, and `for` are reserved in readable syntax. Variable and function names use letters, digits and underscores, starting with a letter or underscore. Strings use double quotes with JSON-style escapes. A list uses square brackets and commas; a list may contain other lists. Lists cannot yet be indexed or modified in place. You can assign a new list to a variable.
+Keywords are lowercase. Names are case-sensitive, so `If` can be a variable name while `if` starts a decision. Words such as `end`, `is`, `be`, `plus`, and `for` are reserved in readable syntax. Variable and function names use letters, digits and underscores, starting with a letter or underscore. Strings use double quotes with JSON-style escapes. A list uses square brackets and commas; a list may contain other lists. Lists cannot yet be indexed or modified in place. You can assign a new list to a variable. To count items, start a counter at zero and add one for each item.
 
 ## Expressions
 
@@ -38,6 +38,8 @@ Words such as `end`, `is`, `be`, `plus`, and `for` are reserved in readable synt
 | `or` | `\|\|` | At least one condition must be true |
 | `not` | `!` | Negate a boolean |
 
+Use `is` for equality, `is at least` for an inclusive lower limit and `is at most` for an inclusive upper limit. Longer phrases such as `is equal to` trigger a suggestion only when parsing fails.
+
 Values are integers, strings, booleans (`true` and `false`), `nil`, and lists. Equality is type-sensitive, including nested lists. Conditions must evaluate to booleans. Arithmetic does not silently convert strings or booleans.
 
 Operator precedence, strongest to weakest: unary `-` and `!`; multiplication, division and remainder; addition and subtraction; ordering comparisons; equality; readable `not`; `and`; `or`. Binary operators associate left-to-right. Use parentheses to make intent clear. Logical operators short-circuit.
@@ -52,11 +54,11 @@ end
 print square(5)
 ```
 
-Output: `25`. Functions can call each other or themselves. They can access global variables but not their caller's local variables. Falling through a function or using `return` without a value returns `nil`. Each block has its own variable scope; each list iteration introduces a new local loop variable.
+Output: `25`. A call must supply exactly one value per parameter. Functions can call each other or themselves. They can access global variables but not their caller's local variables. Falling through a function or using `return` without a value returns `nil`. Each block has its own variable scope; each list iteration introduces a new local loop variable.
 
 ## Classic syntax remains available
 
-Valid 0.1 programs still run. Use one style throughout a file. The interpreter ignores punctuation inside strings and comments when choosing a grammar. If it finds a semicolon or brace in code, it first checks whether the entire file parses as classic syntax. For example, `print 1;` is valid classic code. When that parse fails, readable wording or a stray line-ending semicolon can trigger a readable hint. For `let x be 5;` the hint is to remove the semicolon. No punctuation is silently removed.
+Use one style per file. Valid 0.1 programs still run. In classic code, end instructions with semicolons and close blocks with braces. In readable code, use new lines and `end`. A stray semicolon in `let x be 5;` triggers a hint to remove it. Punctuation in text and comments has no effect on this choice.
 
 Classic code retains symbol operators, `fn`, `let name = value;`, assignment, and curly-braced `if`, `else`, and `while` blocks. Lists also work in classic expressions, but `for each` is a readable-syntax instruction.
 
@@ -69,7 +71,7 @@ print square(5);
 
 ## Errors and limits
 
-Source locations count lines and columns from 1. In readable programs, common errors use the operator as written, such as `plus` or `is at least`. The command line and playground show a caret and a standalone example for recognized mistakes. Suggestions never run automatically or change the source. In Conception Mode the suggestion appears at the final step.
+Source locations count lines and columns from 1. In readable programs, common errors use the operator as written, such as `plus` or `is at least`. The command line and playground show a caret and a standalone example for recognized mistakes. When a comparison uses a short, valid text literal, the example keeps its quotes and escapes. Long or malformed text gets a short sample. Suggestions never run automatically or change the source. In Conception Mode the suggestion appears at the final step.
 
 Type rules still apply. For example, `plus` adds two integers or joins two strings. To display text and a number, use separate `print` lines. A condition must evaluate to `true` or `false`.
 

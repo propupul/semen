@@ -46,5 +46,15 @@
   {"name":"punctuation in text and comments","source":"let value be \";: {}\" // ; {}\nprint value","output":[";: {}"]},
   {"name":"one valid classic print","source":"print 1;","output":["1"]},
   {"name":"set uses an existing name","source":"let y be 2\nset y to 3\nprint y","output":["3"]},
-  {"name":"then remains a valid identifier","source":"let then be 3\nprint 4 is greater than then","output":["true"]}
+  {"name":"then remains a valid identifier","source":"let then be 3\nprint 4 is greater than then","output":["true"]},
+  {"name":"keyword-looking identifiers stay valid","source":"let If be 4\nlet Print be 5\nprint If plus Print","output":["9"]},
+  {"name":"equal is a legal right operand","source":"let equal be 5\nprint 5 is equal","output":["true"]},
+  {"name":"length and of stay usable as names","source":"let length be [1,2]\nfor each of in length\n    print of\nend","output":["1","2"]},
+  {"name":"phrase hints skip quotes and comments","source":"print \"If x is equal to 5\" // names[0] and length of [1,2]\nprint \"is greater than or equal to\"","output":["If x is equal to 5","is greater than or equal to"]},
+  {"name":"inclusive comparisons at their boundary","source":"for each x in [2, 3, 4]\n    print [x is at least 3, x is at most 3, x is 3]\nend","output":["[false, true, false]","[true, true, true]","[true, false, false]"]},
+  {"name":"case sensitive function name","source":"define If(n)\n    return n\nend\nprint If(3)","output":["3"]},
+  {"name":"unsupported phrases inside names","source":"let length_of be 1\nprint length_of","output":["1"]},
+  {"name":"classic punctuation and contextual words","source":"fn set(end) { return end; } print set(3);","output":["3"]},
+  {"name":"emoji is a single character in errors","source":"print 🐣","error":"1:7: unexpected character '🐣'"},
+  {"name":"unquoted backslash displays consistently","source":"print \\q","error":"1:7: unexpected character '\\\\'"}
 ]

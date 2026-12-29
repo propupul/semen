@@ -29,7 +29,7 @@ const errors=[
  ["print 1/0;",/division by zero/],["print x;",/undefined variable/],["print true+1;",/requires integers/],
  ["if 1 {}",/expected a boolean/],["let x=1; let x=2;",/already declared/],["x=1;",/undefined variable/],
  ["return 1;",/return outside/],["fn f(x,x) {}",/duplicate parameter/],["fn f() {} fn f() {}",/already declared/],
- ["fn f(x) {} f();",/expects 1 arguments/],["f();",/undefined function/],["print 1; print 2",/expected ';'/],
+ ["fn f(x) {} f();",/expects 1 argument, got 0/],["f();",/undefined function/],["print 1; print 2",/expected ';'/],
  ["while true {",/expected '}'/],["print @;",/unexpected character/],['print "\\q";',/invalid string/],
  ["if true { fn f() {} }",/top level/],["if true { let x=1; } print x;",/undefined variable/],
  ["// comment\nprint unknown;",/2:7: undefined variable/],[examples.error.source,/3:11: division by zero/],
@@ -58,12 +58,14 @@ for(const c of mistakes){
     assert.equal(error.code,c.code,c.source);
     assert.equal(error.message,c.message,c.source);
     assert.equal(error.example,c.example,c.source);
+    assert.deepEqual(error.selection,c.selection??null,c.source);
     assert.deepEqual(run(error.example),c.output,c.source);
     return true;
   },c.source);
   const r=recorded(c.source);
   assert.equal(r.error?.message,c.message,c.source);
   assert.equal(r.error?.example,c.example,c.source);
+  assert.deepEqual(r.error?.selection,c.selection??null,c.source);
   assert.equal(r.trace.at(-1).kind,"error",c.source);
   assert.equal(r.trace.at(-1).line,Number(c.message.split(":")[0]),c.source);
 }
@@ -215,5 +217,23 @@ self.onmessage({data:{source:examples.typo.source.replace("then","than")}});
 assert.equal(messages.at(-1).ok,true);
 assert.equal(messages.at(-1).example,undefined);
 assert.deepEqual(messages.at(-1).lines,["Welcome"]);
+for(const trace of [false,true]){
+  const source=examples.inclusive.source;
+  self.onmessage({data:{source,trace}});
+  const issue=messages.at(-1);
+  assert.equal(issue.code,"inclusive");
+  const [start,end]=issue.selection;
+  const lines=source.split("\n");
+  assert.equal(lines[1].slice(start-1,end-1),"is greater than or equal to");
+  lines[1]=lines[1].slice(0,start-1)+"is at least"+lines[1].slice(end-1);
+  for(const usage of [89,90,91]){
+    const revision=lines.join("\n").replace("be 90","be "+usage);
+    self.onmessage({data:{source:revision,trace}});
+    const result=messages.at(-1);
+    assert.equal(result.ok,true);
+    assert.deepEqual(result.lines,[usage<90?"OK":"Warn"]);
+    assert.equal(result.selection,undefined);
+  }
+}
 delete globalThis.self;
 console.log(messages.length+" worker integration checks passed.");

@@ -1,4 +1,4 @@
-# Semen 0.2.2 — Better Communication
+# Semen 0.2.3 — Lost in Translation
 
 **Blood walked so Semen could swim.**
 
@@ -98,6 +98,23 @@ Open [the playground](http://localhost:8000) or jump to [the AI code review](htt
 
 **Conception Mode** lets you predict the output, record a real execution, and replay it one step at a time. See which instructions ran, why a branch was chosen, what variables held at each step, and what had been printed so far. Then change the code, record it again, or make your own program. This is a browser-only inspection feature, not a change to language syntax.
 
+### Lost in Translation
+
+If you write `if usage is greater than or equal to 90`, Semen suggests `is at least`. The warning should fire at exactly 90%.
+
+```text
+let usage be 90
+if usage is at least 90
+    print "Warn"
+otherwise
+    print "OK"
+end
+```
+
+Try **Check a boundary** in the playground. Choose **Go to mistake** to select the entire comparison, then type `is at least`. Your variable and the number stay put. Run the program with 89, 90 and 91 to check where the warning starts.
+
+The longer wording is a common mistake. Semen suggests an edit and waits for you to make it. [See more examples](GETTING_STARTED.md#check-a-boundary).
+
 ### Better Communication
 
 Even a one-letter mistake deserves a useful answer. Try **Fix a typo** in the playground.
@@ -124,6 +141,7 @@ Version 0.2 is experimental, not a production security sandbox. Real-world file,
 | 0.2 — Fertilization | Readable syntax, lists, loops and beginner lessons — available |
 | 0.2.1 — Conception Mode | Step-by-step execution replay, scoped variable inspection and guided debugging — available |
 | 0.2.2 — Better Communication | Beginner-friendly errors, source pointers and working examples — available |
+| 0.2.3 — Lost in Translation | Comparison hints, list guidance, function call corrections and classic syntax help — available |
 | 0.3 — Shared DNA | Define the meaning of each instruction and a common program format for both interpreters |
 | Practical standard library | Plan useful data processing, JSON and explicit permission-based automation |
 | Multiplication and beyond | Explore concurrency and other advanced capabilities when they serve the mission |
@@ -149,7 +167,7 @@ python3 -m unittest -v
 node tests/playground.mjs
 ```
 
-The Python CLI and browser runtime share conformance cases. Both test the error location, exact wording, working example and its output against `tests/diagnostics.json`. When updating the messages in `semen.py`, refresh the browser catalog with `python3 tools/export_diagnostics.py` and update the affected test cases.
+The Python CLI and browser runtime share conformance cases. Both test the error location, exact wording, working example and its output against `tests/diagnostics.json`. When updating messages, comparison rules or the operator table in `semen.py`, refresh the browser catalog with `python3 tools/export_diagnostics.py` and update the affected test cases.
 
 Node.js 22+ is recommended for the browser tests. Bug reports and pull requests are welcome; reproduction steps are appreciated.
 

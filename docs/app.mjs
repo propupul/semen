@@ -72,11 +72,13 @@ function showRepair(data){
   button.onclick=()=>{
     const lines=code.value.split("\n"),row=lines[line-1]||"";
     // Interpreter columns count code points. Textarea offsets count UTF-16 units.
-    const left=[...row].slice(0,column-1).join("").length;
+    const offset=col=>[...row].slice(0,col-1).join("").length;
+    const left=offset(data.selection?.[0]??column);
     const start=lines.slice(0,line-1).reduce((sum,s)=>sum+s.length+1,0)+left;
     const token=row.slice(left).match(/^[a-zA-Z_0-9]+|^./u)?.[0]||"";
+    const width=data.selection?offset(data.selection[1])-left:token.length;
     code.focus();
-    code.setSelectionRange(start,start+token.length);
+    code.setSelectionRange(start,start+width);
     showLine(line);
   };
 }
@@ -204,10 +206,10 @@ code.addEventListener("keydown",e=>{
 });
 example.addEventListener("change",()=>loadExample());
 for(const button of document.querySelectorAll("[data-lesson]"))button.addEventListener("click",()=>{
-  const typo=button.dataset.lesson==="typo";
-  if(typo&&code.value!==examples[example.value].source&&!window.confirm("Replace your edited playground code with the typo exercise?"))return;
-  example.value=button.dataset.lesson;setMode(typo?"normal":"trace");loadExample();
-  if(typo)runCode();
+  const guidedFix=["typo","inclusive"].includes(button.dataset.lesson);
+  if(guidedFix&&code.value!==examples[example.value].source&&!window.confirm("Replace your edited playground code with this exercise?"))return;
+  example.value=button.dataset.lesson;setMode(guidedFix?"normal":"trace");loadExample();
+  if(guidedFix)runCode();
   byId("playground").scrollIntoView({behavior:"auto",block:"start"});
   code.focus({preventScroll:true});
 });

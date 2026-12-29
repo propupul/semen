@@ -79,6 +79,13 @@ for each number in [1, 2, 3, 4, 5]
     print verdict(number)
 end
 `},
+  inclusive:{name:"Check a boundary",source:`let usage be 90
+if usage is greater than or equal to 90
+    print "Warn"
+otherwise
+    print "OK"
+end
+`,lesson:"The warning must start at 90. Run the draft, choose Go to mistake and replace the highlighted words. Then test 89, 90 and 91."},
   typo:{name:"Fix a typo",source:`let age be 19
 if age is greater then 18
     print "Welcome"

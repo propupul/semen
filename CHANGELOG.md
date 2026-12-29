@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 — Lost in Translation
+
+- Suggest `is at least`, `is at most` and `is` for common longer comparisons. **Go to mistake** selects the phrase so you can replace it. Try **Check a boundary** in the playground.
+- Explain lowercase keywords, unsupported list indexing and counting items with `for each`. Preserve short quoted text in working examples.
+- Show how many values a function expects and give working examples for common classic syntax errors.
+- Generate the browser's phrase hints and operator table from the Python source. Apply phrase hints only after a readable parse fails.
+- Check 124 diagnostic cases and 58 shared language cases in both interpreters. The accepted syntax and type rules are unchanged.
+
 ## 0.2.2 — Better Communication
 
 - Added guidance for 49 kinds of beginner mistakes. Both interpreters show the operator as written and a working example for each recognized mistake.

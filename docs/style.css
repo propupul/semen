@@ -114,3 +114,4 @@
 .repair pre{margin:8px 0 0;border-left:2px solid #41583c;padding-left:14px;overflow:auto;font:14px/1.55 var(--mono)}
 .repair code{font:inherit}
 @media(max-width:650px){.repair{padding:12px}.repair pre{font-size:13px}}
+.boundary-lesson{margin-top:12px;color:var(--accent)}

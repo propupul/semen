@@ -71,7 +71,7 @@ class SemenTests(unittest.TestCase):
             ("return 1;", "return outside"),
             ("fn f(x,x) {}", "duplicate parameter"),
             ("fn f() {} fn f() {}", "already declared"),
-            ("fn f(x) {} f();", "expects 1 arguments"),
+            ("fn f(x) {} f();", "expects 1 argument, got 0"),
             ("f();", "undefined function"),
             ("print 1; print 2", "expected ';'"),
             ("while true {", "expected '}'"),
@@ -115,7 +115,24 @@ class SemenTests(unittest.TestCase):
                 self.assertEqual(error.code, case["code"])
                 self.assertEqual(str(error), case["message"])
                 self.assertEqual(error.example, case["example"])
+                self.assertEqual(error.selection, case.get("selection"))
                 self.assertEqual(self.run_source(error.example), case["output"])
+
+    def test_replacing_only_the_suggested_comparison(self):
+        for phrase, replacement, expected in (
+            ("is greater than or equal to", "is at least", ["false", "true", "true"]),
+            ("is less than or equal to", "is at most", ["true", "true", "false"]),
+            ("is equal to", "is", ["false", "true", "false"]),
+        ):
+            source = f"for each x in [2, 3, 4]\n    print true and x {phrase} 3\nend"
+            with self.subTest(phrase=phrase):
+                with self.assertRaises(LanguageError) as ctx:
+                    self.run_source(source)
+                start, end = ctx.exception.selection
+                lines = source.splitlines()
+                self.assertEqual(lines[1][start - 1:end - 1], phrase)
+                lines[1] = lines[1][:start - 1] + replacement + lines[1][end - 1:]
+                self.assertEqual(self.run_source("\n".join(lines)), expected)
 
     def test_cli_keeps_output_and_points_to_the_original_word(self):
         with TemporaryDirectory() as folder:

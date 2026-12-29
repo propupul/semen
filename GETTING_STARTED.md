@@ -117,13 +117,44 @@ Try changing the age to 18. The program runs and prints nothing. Think about why
 
 If you use Conception Mode, jump to the last step to see the suggestion. On the command line, the arrow and example appear below the message.
 
-### Three other common mistakes
+### Check a boundary
+
+Suppose you want a warning when a disk reaches 90% full. Choose **Check a boundary** in the playground and press **Run code**. The draft says `is greater than or equal to`. Choose **Go to mistake** to select those words. Replace them with `is at least`.
+
+Run it three times, changing only the first line. You should see `OK` at 89, `Warn` at 90 and `Warn` at 91. Now try `is greater than`. Which result changes?
+
+| What you might write | What Semen accepts | Does 90 count? |
+| --- | --- | --- |
+| `is greater than or equal to 90` | `is at least 90` | Yes |
+| `is less than or equal to 90` | `is at most 90` | Yes |
+| `is equal to 90` | `is 90` | Only 90 |
+
+### Common mistakes
 
 | If you wrote | What to try |
 | --- | --- |
+| `If x is 5` | Use lowercase `if` to start a decision. |
+| `if name = "Bob"` | Use `if name is "Bob"`. Keep the quotes around the text. |
+| `print f()` when `f` needs one value | Put a value inside the parentheses, as in `print f(5)`. |
 | `if x = 5` | Use `if x is 5` to compare values. |
 | `set y to 3` before creating `y` | Start with `let y be 3`. Use `set` when the value changes. |
 | `print "Total: " plus total` when `total` is a number | Write `print "Total:"` on one line and `print total` on the next. |
+
+### Working with lists
+
+Semen can't pick out a single item with `names[0]` yet. A `for each` loop visits every item. You can use that to count the items, too. There is no built-in `length of` instruction.
+
+```text
+let names be ["Ada", "Bob"]
+let count be 0
+for each name in names
+    print name
+    set count to count plus 1
+end
+print count
+```
+
+This prints both names and then `2`. Try replacing the list with `[]`. What number should you get?
 
 ### A mistake that happens while your program runs
 
