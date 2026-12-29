@@ -1,5 +1,5 @@
-// Independent, bounded browser implementation of Semen 0.2.0.
-export const VERSION = "0.2.0";
+// Independent, bounded browser implementation of Semen 0.2.1.
+export const VERSION = "0.2.1";
 export class LanguageError extends Error {}
 const keyword = new Set("let fn return if else while print true false nil".split(" "));
 const precedence = {"||":1,"&&":2,"==":3,"!=":3,"<":4,"<=":4,">":4,">=":4,"+":5,"-":5,"*":6,"/":6,"%":6};
@@ -115,7 +115,7 @@ function parseSource(source){
 }
 
 class Scope{
-  constructor(parent=null){this.parent=parent;this.values=new Map();}
+  constructor(parent=null,label="Program"){this.parent=parent;this.label=label;this.values=new Map();}
   lookup(t){for(let e=this;e;e=e.parent)if(e.values.has(t.v))return e;fail(t,"undefined variable "+quote(t.v)+"; create it before using it");}
   define(t,v){if(this.values.has(t.v))fail(t,"variable "+quote(t.v)+" already declared in this scope");this.values.set(t.v,v);}
 }
@@ -139,22 +139,107 @@ function equalValues(t,a,b,tick){
 const floor=(a,b)=>{const q=a/b,r=a%b;return r!==0n&&((a<0n)!==(b<0n))?q-1n:q;};
 const bounded=(t,v)=>{if(typeof v==="bigint"&&String(v).length>4097)fail(t,"playground integer limit");if(typeof v==="string"&&v.length>32000)fail(t,"playground string limit");return v;};
 
-export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{}}={}){
-  let remaining=maxSteps,depth=0,outputSize=0; const lines=[],global=new Scope(),functions=new Map();
-  const tick=t=>{if(--remaining<0)fail(t,"playground execution limit reached");};
-  const parsed=parseSource(source);
-  for(const n of parsed)if(n.kind==="fn"){if(functions.has(n.name.v))fail(n.name,"function "+quote(n.name.v)+" already declared");functions.set(n.name.v,n);}
-  function execute(body,env){
-    for(const n of body){const {kind,t}=n;tick(t);
-      if(kind==="let")env.define(n.name,evaluate(n.value,env));
-      else if(kind==="assign"){const target=env.lookup(n.name);target.values.set(n.name.v,evaluate(n.value,env));}
-      else if(kind==="print"){const line=display(t,evaluate(n.value,env),tick);outputSize+=line.length+1;if(outputSize>32000||lines.length>=1000)fail(t,"playground output limit reached");lines.push(line);onOutput(line);}
-      else if(kind==="expr")evaluate(n.value,env);
-      else if(kind==="return")throw new Returned(evaluate(n.value,env));
-      else if(kind==="if")execute(bool(t,evaluate(n.cond,env))?n.yes:n.no,new Scope(env));
-      else if(kind==="while")while(bool(t,evaluate(n.cond,env)))execute(n.body,new Scope(env));
-      else if(kind==="for"){const items=evaluate(n.items,env);if(!Array.isArray(items))fail(t,"for each expects a list; use square brackets, such as [1, 2, 3]");for(const item of items){tick(t);const local=new Scope(env);local.define(n.name,item);execute(n.body,local);}}
+// Trace previews are deliberately bounded; they never mutate program state or
+// use the interpreter's execution budget. Only active lexical scopes are shown.
+const shorten=(s,n=100)=>s.length>n?s.slice(0,n-1)+"…":s;
+function preview(v,level=0){
+  if(v===null)return {type:"nil",value:"nil"};
+  if(typeof v==="string")return {type:"text",value:shorten(JSON.stringify(shorten(v,100)),160)};
+  if(Array.isArray(v)){
+    if(level>=2)return {type:"list",value:"[…]"};
+    const items=v.slice(0,6).map(x=>preview(x,level+1).value);
+    if(v.length>6)items.push("…");
+    return {type:"list",value:shorten("["+items.join(", ")+"]",160)};
+  }
+  return {type:typeof v==="bigint"?"integer":"boolean",value:shorten(String(v),160)};
+}
+function snapshot(env){
+  const scopes=[];let count=0,truncated=false;
+  for(let e=env;e;e=e.parent){
+    if(scopes.length>=8){truncated=true;break;}
+    const variables=[];
+    for(const [name,value] of e.values){
+      if(count>=24){truncated=true;break;}
+      variables.push({name:shorten(name),...preview(value)});count++;
     }
+    scopes.push({label:shorten(e.label),variables});
+  }
+  return {scopes,truncated};
+}
+
+export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{},onTrace=null,maxTraceSteps=400,onTraceLimit=()=>{}}={}){
+  let remaining=maxSteps,depth=0,outputSize=0; const lines=[],global=new Scope(),functions=new Map(),calls=[];
+  let traceCount=0,traceLimited=false,errorRecorded=false;
+  // Recording is observational. The same evaluator runs with or without it.
+  // Limit the number of snapshots independently of ordinary execution limits.
+  const record=(kind,t,env,describe)=>{
+    if(!onTrace)return;
+    if(traceCount>=Math.max(0,Math.min(400,maxTraceSteps))){
+      if(!traceLimited){traceLimited=true;onTraceLimit();}
+      return;
+    }
+    traceCount++;
+    onTrace({kind,line:t?.line??null,column:t?.col??null,description:describe(),
+      ...snapshot(env),callStack:calls.slice(-8).map(x=>shorten(x)),callDepth:calls.length,outputCount:lines.length});
+  };
+  const tick=t=>{if(--remaining<0)fail(t,"playground execution limit reached");};
+  function recordError(error,env){
+    if(errorRecorded||error instanceof Returned)return;
+    errorRecorded=true;
+    const match=/^(\d+):(\d+): ([\s\S]*)$/.exec(error.message||String(error));
+    record("error",match?{line:Number(match[1]),col:Number(match[2])}:null,env,
+      ()=>shorten(match?match[3]:error.message||String(error),300));
+  }
+  function execute(body,env){
+    try{
+      for(const n of body){const {kind,t}=n;tick(t);
+        if(kind==="let"){
+          const value=evaluate(n.value,env);env.define(n.name,value);
+          record("declare",t,env,()=> "Remember "+shorten(n.name.v)+" as "+preview(value).value+".");
+        }
+        else if(kind==="assign"){
+          const target=env.lookup(n.name),value=evaluate(n.value,env);target.values.set(n.name.v,value);
+          record("assign",t,env,()=> "Change "+shorten(n.name.v)+" to "+preview(value).value+".");
+        }
+        else if(kind==="print"){
+          const line=display(t,evaluate(n.value,env),tick);outputSize+=line.length+1;if(outputSize>32000||lines.length>=1000)fail(t,"playground output limit reached");lines.push(line);onOutput(line);
+          record("print",t,env,()=> "Print "+shorten(JSON.stringify(shorten(line,100)),160)+" to the output.");
+        }
+        else if(kind==="expr"){
+          const value=evaluate(n.value,env);
+          record("expression",t,env,()=> "Evaluate this expression: "+preview(value).value+".");
+        }
+        else if(kind==="return"){
+          const value=evaluate(n.value,env);
+          record("return",t,env,()=> "Return "+preview(value).value+" to the caller.");
+          throw new Returned(value);
+        }
+        else if(kind==="if"){
+          const yes=bool(t,evaluate(n.cond,env));
+          record("condition",t,env,()=>yes?"The condition is true. Follow the if branch.":n.no.length?"The condition is false. Follow the alternative branch.":"The condition is false. Skip the if block.");
+          execute(yes?n.yes:n.no,new Scope(env,yes?"If branch":"Alternative branch"));
+        }
+        else if(kind==="while"){
+          let iteration=0;
+          while(true){
+            const yes=bool(t,evaluate(n.cond,env));
+            record("while",t,env,()=>yes?"The condition is true. Start loop iteration "+(iteration+1)+".":"The condition is false. Leave the loop.");
+            if(!yes)break;
+            execute(n.body,new Scope(env,"While iteration "+(++iteration)));
+          }
+        }
+        else if(kind==="for"){
+          const items=evaluate(n.items,env);if(!Array.isArray(items))fail(t,"for each expects a list; use square brackets, such as [1, 2, 3]");
+          let iteration=0;
+          for(const item of items){
+            tick(t);const local=new Scope(env,"List iteration "+(++iteration));local.define(n.name,item);
+            record("for",t,local,()=> "Item "+iteration+" of "+items.length+": "+shorten(n.name.v)+" is "+preview(item).value+".");
+            execute(n.body,local);
+          }
+          record("loop-end",t,env,()=>items.length?"Every item has been visited. Leave the loop.":"The list is empty. Skip the loop.");
+        }
+      }
+    }catch(error){recordError(error,env);throw error;}
   }
   function evaluate(n,env){
     const {kind,t}=n;tick(t);
@@ -163,11 +248,16 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{}}={}){
     if(kind==="name")return env.lookup(t).values.get(t.v);
     if(kind==="call"){
       const f=functions.get(t.v);if(!f)fail(t,"undefined function "+quote(t.v));if(f.params.length!==n.args.length)fail(t,t.v+" expects "+f.params.length+" arguments, got "+n.args.length);
-      const vals=n.args.map(a=>evaluate(a,env)),local=new Scope(global);
+      const vals=n.args.map(a=>evaluate(a,env)),local=new Scope(global,"Function "+shorten(t.v));
       f.params.forEach((p,i)=>local.values.set(p,vals[i]));
       if(++depth>maxDepth)fail(t,"playground recursion limit reached");
-      try{execute(f.body,local);}catch(e){if(e instanceof Returned)return e.value;throw e;}finally{depth--;}
-      return null;
+      calls.push(t.v);
+      try{
+        record("call",t,local,()=> "Call "+shorten(t.v)+" with its own local variables.");
+        execute(f.body,local);
+        record("return",f.t,local,()=> "The function ended without a return instruction. Return nil.");
+        return null;
+      }catch(e){if(e instanceof Returned)return e.value;throw e;}finally{depth--;calls.pop();}
     }
     if(kind==="unary"){const v=evaluate(n.value,env);if(t.k==="!")return !bool(t,v);if(typeof v!=="bigint")fail(t,"unary - requires an integer");return -v;}
     const l=evaluate(n.left,env),op=t.k;
@@ -180,5 +270,12 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{}}={}){
     if((op==="/"||op==="%")&&r===0n)fail(t,"division by zero; choose a divisor other than zero");
     switch(op){case "+":return bounded(t,l+r);case "-":return bounded(t,l-r);case "*":return bounded(t,l*r);case "/":return floor(l,r);case "%":return l-floor(l,r)*r;case "<":return l<r;case "<=":return l<=r;case ">":return l>r;case ">=":return l>=r;default:fail(t,"unknown operator");}
   }
-  execute(parsed.filter(n=>n.kind!=="fn"),global);return lines;
+  try{
+    const parsed=parseSource(source);
+    for(const n of parsed)if(n.kind==="fn"){if(functions.has(n.name.v))fail(n.name,"function "+quote(n.name.v)+" already declared");functions.set(n.name.v,n);}
+    record("start",null,global,()=> "Ready. No instructions have executed yet.");
+    execute(parsed.filter(n=>n.kind!=="fn"),global);
+    record("complete",null,global,()=> "Program finished. Review the final output and compare it with your prediction.");
+    return lines;
+  }catch(error){recordError(error,global);throw error;}
 }

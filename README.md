@@ -1,4 +1,4 @@
-# Semen 0.2.0 — Fertilization
+# Semen 0.2.1 — Conception Mode
 
 **Blood walked so Semen could swim.**
 
@@ -73,6 +73,8 @@ python3 -m http.server 8000 --directory docs
 
 Open [http://localhost:8000](http://localhost:8000). Edit code and run it locally in the browser; the playground has bounded execution and output.
 
+**Conception Mode** lets you predict the output, record a real execution, and replay it one step at a time. See which instructions ran, why a branch was chosen, what variables held at each step, and what had been printed so far. Then change the code, record it again, or make your own program. This is a browser-only inspection feature, not a change to language syntax.
+
 ## Language reference
 
 See the [language reference](LANGUAGE_REFERENCE.md) for the complete syntax, operators, scope rules, classic syntax, and runtime limits.
@@ -85,7 +87,7 @@ Version 0.2 is experimental, not a production security sandbox. Real-world file,
 | --- | --- |
 | 0.1 — Conception | Working interpreter and playground — available |
 | 0.2 — Fertilization | Readable syntax, lists, loops and beginner lessons — available |
-| Conception Mode | Plan visual execution, memory inspection and guided debugging |
+| 0.2.1 — Conception Mode | Step-by-step execution replay, scoped variable inspection and guided debugging — available |
 | Practical standard library | Plan useful data processing, JSON and explicit permission-based automation |
 | Multiplication and beyond | Explore concurrency and other advanced capabilities when they serve the mission |
 

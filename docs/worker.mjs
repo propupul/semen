@@ -1,10 +1,16 @@
 import {run} from "./interpreter.mjs";
 self.onmessage=({data})=>{
-  const start=performance.now(),lines=[];
+  const start=performance.now(),lines=[],trace=[];
+  let traceLimited=false;
+  const options={onOutput:line=>lines.push(line)};
+  if(data.trace===true){
+    options.onTrace=step=>trace.push(step);
+    options.onTraceLimit=()=>{traceLimited=true;};
+  }
   try{
-    run(data.source,{onOutput:line=>lines.push(line)});
-    self.postMessage({ok:true,lines,ms:performance.now()-start});
+    run(data.source,options);
+    self.postMessage({ok:true,lines,trace,traceLimited,ms:performance.now()-start});
   }catch(error){
-    self.postMessage({ok:false,lines,message:error.message||String(error),ms:performance.now()-start});
+    self.postMessage({ok:false,lines,trace,traceLimited,message:error.message||String(error),ms:performance.now()-start});
   }
 };

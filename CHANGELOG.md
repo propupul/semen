@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — Conception Mode
+
+- Added browser execution replay with previous, next, restart and finish controls.
+- Record actual decisions, loop iterations, function calls, returns, errors, variable scopes and output.
+- Added prediction prompts and make-your-own challenges to beginner lessons.
+- Bound recordings to 400 events and bounded value/scope previews; final output remains available.
+- No changes to language syntax or CLI execution semantics.
+
 ## 0.2.0 — Fertilization
 
 - Added readable, newline-delimited English-like syntax with explicit end blocks.

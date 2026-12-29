@@ -2,12 +2,12 @@ export const examples={
   hello:{name:"First words",source:`// Your first time with Semen.
 print "Hello, world!"
 print "Blood walked so Semen could swim."
-`,lesson:"Change the greeting to say something of your own, then run it."},
+`,lesson:"Change the greeting to say something of your own, then run it.",make:"Write a program that prints three different messages."},
   variables:{name:"Remember a value",source:`let name be "Luis"
 let number be 7
 print "Hello, " plus name
 print number times 6
-`,lesson:"Replace Luis with your name and change the number. Can you predict the result?"},
+`,lesson:"Replace Luis with your name and change the number. Can you predict the result?",make:"Make a program that calculates the cost of three identical items."},
   access:{name:"Make a decision",source:`let age be 18
 
 if age is at least 18
@@ -15,7 +15,7 @@ if age is at least 18
 otherwise
     print "Access denied"
 end
-`,lesson:"Change the age from 18 to 17, then run it. What changes?"},
+`,lesson:"Change the age from 18 to 17, then run it. What changes?",make:"Make a program that decides whether a room is too warm."},
   expenses:{name:"Work through a list",source:`let expenses be [10, 15, 7]
 let total be 0
 
@@ -25,7 +25,7 @@ end
 
 print "Total:"
 print total
-`,lesson:"Add another expense to the list. Predict the new total before running it."},
+`,lesson:"Add another expense to the list. Predict the new total before running it.",make:"Make a shopping list total with your own prices."},
   factorial:{name:"Factorial",source:`// Recursion: the next generation.
 define factorial(n)
     if n is at most 1

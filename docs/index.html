@@ -22,7 +22,7 @@
   <main id="top">
     <section class="hero wrap">
       <div class="hero-main">
-        <div class="version"><span class="version-dot"></span> SEMEN 0.2.0 <span class="version-divider"></span> FERTILIZATION</div>
+        <div class="version"><span class="version-dot"></span> SEMEN 0.2.1 <span class="version-divider"></span> CONCEPTION MODE</div>
         <h1>Blood walked so<br><span>Semen could swim.</span></h1>
         <p class="hero-description">A programming language so intuitive, even your first time feels natural. No experience necessary.</p>
         <div class="hero-actions">
@@ -52,6 +52,27 @@
             <button id="run" class="run-button" type="button"><span class="triangle" aria-hidden="true"></span> Run code</button>
           </div>
         </div>
+        <div class="mode-bar">
+          <div class="mode-switch" role="group" aria-label="Execution mode">
+            <button id="normal-mode" type="button" aria-pressed="true">Run normally</button>
+            <button id="trace-mode" type="button" aria-pressed="false">Conception Mode</button>
+          </div>
+          <span class="mode-note">See how your code comes to life.</span>
+        </div>
+        <div id="prediction-panel" class="prediction-panel" hidden>
+          <label for="prediction">Predict the output before you run it.</label>
+          <textarea id="prediction" rows="2" placeholder="What do you think the program will print? (Optional)" maxlength="1000"></textarea>
+          <p id="prediction-prompt">Record steps, then investigate what happened. Change something and try again.</p>
+        </div>
+        <div id="trace-nav" class="trace-nav" hidden>
+          <div class="trace-buttons" role="group" aria-label="Replay controls">
+            <button id="trace-restart" class="mini-button" type="button">Restart</button>
+            <button id="trace-prev" class="mini-button" type="button">Previous</button>
+            <button id="trace-next" class="run-button" type="button">Next step</button>
+            <button id="trace-end" class="mini-button" type="button">Finish</button>
+          </div>
+          <span id="trace-progress" role="status"></span>
+        </div>
         <div class="lab-panels">
           <div class="editor-panel">
             <div class="pane-label"><span>EDITOR</span><span class="kbd">Ctrl / ⌘ + Enter</span></div>
@@ -64,20 +85,28 @@
             </div>
           </div>
           <div class="output-panel">
-            <div class="pane-label"><span>OUTPUT</span><button id="clear-output" type="button" class="clear-button">Clear</button></div>
+            <div id="trace-inspector" class="trace-inspector" hidden>
+              <div class="trace-heading"><span class="trace-tag" id="trace-kind">CONCEPTION MODE</span><span id="trace-location"></span></div>
+              <p id="trace-description" aria-live="polite">Record steps to investigate your program.</p>
+              <div id="trace-call-stack" class="trace-call-stack" hidden></div>
+              <div class="trace-memory-title">Variables <span>Values at this step</span></div>
+              <div id="trace-memory" class="trace-memory"></div>
+              <p id="trace-limits" class="trace-limits" hidden></p>
+            </div>
+            <div class="pane-label"><span id="output-label">OUTPUT</span><button id="clear-output" type="button" class="clear-button">Clear</button></div>
             <div class="output-body" id="output-body">
               <pre id="output" role="log" aria-live="polite">Ready. Press Run code.</pre>
             </div>
             <div class="output-status"><span id="status" role="status">Ready</span><span id="timing"></span></div>
           </div>
         </div>
-        <div class="lesson-hint" id="lesson-hint" hidden><strong>Try this:</strong> <span id="lesson-text"></span></div>
-        <div class="lab-footer"><span>Runs locally in your browser. No code leaves your device.</span><span>Experimental · v0.2.0</span></div>
+        <div class="lesson-hint" id="lesson-hint" hidden><strong>Try this:</strong> <span id="lesson-text"></span> <span id="make-task" hidden></span></div>
+        <div class="lab-footer"><span>Runs locally in your browser. No code leaves your device.</span><span>Experimental · v0.2.1</span></div>
       </div>
     </section>
 
     <section class="tutorial-section wrap" id="first-time">
-      <div class="section-heading"><div><h2>Your first time with Semen.</h2><p>Four small lessons. No previous programming experience required.</p></div></div>
+      <div class="section-heading"><div><h2>Your first time with Semen.</h2><p>Four small lessons. Predict, run, investigate, modify, then make something of your own.</p></div></div>
       <div class="lesson-grid">
         <article class="lesson-card"><span class="lesson-step">01 / FIRST WORDS</span><h3>Say something.</h3><p>Start with a message. Change the words and see your own output.</p><pre><code><span class="kw">print</span> <span class="str">"Hello, world!"</span></code></pre><button type="button" class="mini-button lesson-button" data-lesson="hello" aria-label="Try first words lesson">Try this lesson</button></article>
         <article class="lesson-card"><span class="lesson-step">02 / VARIABLES</span><h3>Remember a value.</h3><p>Give something a name so you can use it again later.</p><pre><code><span class="kw">let</span> name <span class="kw">be</span> <span class="str">"Luis"</span>
@@ -134,7 +163,8 @@ python3 semen.py examples/first_time.semen</pre></div>
       <div class="section-heading"><div><h2>From conception<br>to delivery.</h2><p>An ambitious roadmap for an extremely unserious origin story.</p></div><span class="roadmap-note">Planned milestones</span></div>
       <div class="roadmap">
         <div class="milestone"><span class="milestone-version">0.1</span><div><h3>Conception</h3><p>Working interpreter, language docs, playground</p></div><span class="milestone-state">Available</span></div>
-        <div class="milestone current"><span class="milestone-version">0.2</span><div><h3>Fertilization</h3><p>Readable syntax, lists, loops, beginner lessons</p></div><span class="milestone-state">Available</span></div>
+        <div class="milestone"><span class="milestone-version">0.2</span><div><h3>Fertilization</h3><p>Readable syntax, lists, loops, beginner lessons</p></div><span class="milestone-state">Available</span></div>
+        <div class="milestone current"><span class="milestone-version">0.2.1</span><div><h3>Conception Mode</h3><p>Step through real execution, inspect variables, and understand what happened</p></div><span class="milestone-state">Available</span></div>
         <div class="milestone"><span class="milestone-version">0.2+</span><div><h3>Getting practical</h3><p>Explore data processing and explicit, permission-based automation</p></div><span class="milestone-state">Planned</span></div>
         <div class="milestone"><span class="milestone-version">0.3</span><div><h3>Multiplication</h3><p>Concurrency experiments</p></div><span class="milestone-state">Planned</span></div>
         <div class="milestone"><span class="milestone-version">0.5</span><div><h3>Maturation</h3><p>Explore type checking and bytecode</p></div><span class="milestone-state">Planned</span></div>
