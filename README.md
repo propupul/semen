@@ -22,6 +22,24 @@ Semen is an independent parody project, not affiliated with Blood, Anomaly,
 or OpenCode. Its initial interpreter is written in Python and is not a native
 compiler. This release changes the branding, not the language semantics.
 
+## Browser playground
+
+The project website lives in `docs/` and includes a bounded, dependency-free JavaScript implementation of Semen 0.1.1. It runs programs locally in a Web Worker without evaluating JavaScript source supplied by visitors. Its execution and output limits are deliberately stricter than the Python CLI.
+
+Run it locally from the repository:
+
+```sh
+python3 -m http.server 8000 --directory docs
+```
+
+Open `http://localhost:8000` in your browser. Run the browser runtime tests with Node.js 22+:
+
+```sh
+node tests/playground.mjs
+```
+
+The static files are also ready for GitHub Pages hosting from the `main` branch's `/docs` folder.
+
 ## Run on Linux, macOS or Windows
 
 Requires Python 3.9 or later. Tested on Python 3.12.16.
