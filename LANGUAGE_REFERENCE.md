@@ -1,4 +1,4 @@
-# Semen 0.2 — Language reference
+# Semen 0.2.2 — Language reference
 
 For an introduction and examples, see the [README](README.md) and [beginner lessons](GETTING_STARTED.md).
 
@@ -56,7 +56,9 @@ Output: `25`. Functions can call each other or themselves. They can access globa
 
 ## Classic syntax remains available
 
-Valid 0.1 programs still run. A file using classic statement semicolons or curly-braced blocks uses the classic grammar; otherwise it uses readable syntax. Use one style per file rather than mixing them. Classic code retains symbol operators, `fn`, `let name = value;`, assignment, and curly-braced `if`, `else`, and `while` blocks. Lists also work in classic expressions, but `for each` is a readable-syntax instruction.
+Valid 0.1 programs still run. Use one style throughout a file. The interpreter ignores punctuation inside strings and comments when choosing a grammar. If it finds a semicolon or brace in code, it first checks whether the entire file parses as classic syntax. For example, `print 1;` is valid classic code. When that parse fails, readable wording or a stray line-ending semicolon can trigger a readable hint. For `let x be 5;` the hint is to remove the semicolon. No punctuation is silently removed.
+
+Classic code retains symbol operators, `fn`, `let name = value;`, assignment, and curly-braced `if`, `else`, and `while` blocks. Lists also work in classic expressions, but `for each` is a readable-syntax instruction.
 
 ```text
 fn square(n) {
@@ -67,6 +69,8 @@ print square(5);
 
 ## Errors and limits
 
-Errors identify the source line and column and offer practical hints for common mistakes. The CLI highlights the affected source line when available.
+Source locations count lines and columns from 1. In readable programs, common errors use the operator as written, such as `plus` or `is at least`. The command line and playground show a caret and a standalone example for recognized mistakes. Suggestions never run automatically or change the source. In Conception Mode the suggestion appears at the final step.
+
+Type rules still apply. For example, `plus` adds two integers or joins two strings. To display text and a number, use separate `print` lines. A condition must evaluate to `true` or `false`.
 
 Semen 0.2 is an experimental interpreter, not a native compiler or production security sandbox. There is no file, HTTP, shell, device, scheduling or database API yet; hypothetical automation examples are not implemented. There is no static type checker, object/dictionary type, import system, package manager or floating point. The CLI can consume unbounded time or memory, so do not run untrusted programs with it. The browser has stricter limits, and no program in the playground is allowed to execute raw JavaScript.

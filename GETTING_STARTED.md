@@ -100,6 +100,33 @@ Try the same review with a different threshold. Which three values would you cho
 
 ## When something goes wrong
 
+Choose **Fix a typo** in the Reproduction Lab, or try this small program.
+
+```text
+let age be 19
+if age is greater then 18
+    print "Welcome"
+end
+```
+
+1. Press **Run code**. Line 2, column 19 points to `then`. For a comparison, the word you want is `than`.
+2. Look at the **Working example** below the output. It runs by itself and may use different values. Your program stays as you wrote it.
+3. Choose **Go to mistake**, type `than` over the selected word and run again. You should see `Welcome`.
+
+Try changing the age to 18. The program runs and prints nothing. Think about why. What would you change if 18 should also count?
+
+If you use Conception Mode, jump to the last step to see the suggestion. On the command line, the arrow and example appear below the message.
+
+### Three other common mistakes
+
+| If you wrote | What to try |
+| --- | --- |
+| `if x = 5` | Use `if x is 5` to compare values. |
+| `set y to 3` before creating `y` | Start with `let y be 3`. Use `set` when the value changes. |
+| `print "Total: " plus total` when `total` is a number | Write `print "Total:"` on one line and `print total` on the next. |
+
+### A mistake that happens while your program runs
+
 ```text
 let denominator be 0
 print 100 divided by denominator

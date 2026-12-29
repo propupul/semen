@@ -7,11 +7,136 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
+
+
+# The command-line program stays self-contained. Export this catalog for the
+# browser with tools/export_diagnostics.py. Each example is a complete program.
+# Only token spellings (never evaluated values) go into the templates.
+DIAGNOSTICS = {
+    "then_than": ("Did you mean 'is {direction} than'? Change 'then' to 'than'.",
+                  'if 5 is {direction} than 3\n    print "Yes"\nend'),
+    "missing_than": ("write 'is {direction} than' to compare two numbers.",
+                     'print 5 is {direction} than 3'),
+    "missing_is": ("start this comparison with 'is'. Try 'is {direction} than'.",
+                   'print 5 is {direction} than 3'),
+    "at_least": ("Did you mean 'is at least'? Use it to include the limit itself.",
+                 'print 90 is at least 90'),
+    "divided_by": ("write 'divided by' before the number you want to divide by.",
+                   'print 12 divided by 3'),
+    "compare": ("to compare values, use 'is' in place of '='.",
+                'let {name} be {value}\nif {name} is {value}\n    print "Match"\nend'),
+    "assignment": ("use 'let' to create a name or 'set' to change its value.",
+                   'let {name} be 1\nset {name} to 2\nprint {name}'),
+    "let_be": ("expected 'be' after the variable name. Use 'let' to give it a value.",
+               'let {name} be {value}\nprint {name}'),
+    "set_to": ("expected 'to' after the name you want to change.",
+               'let {name} be 0\nset {name} to {value}\nprint {name}'),
+    "first_set": ("undefined variable '{name}'. 'set' changes an existing value. Create it with 'let' first.",
+                  'let {name} be {value}\nprint {name}'),
+    "unknown_name": ("undefined variable '{name}'. Check the spelling or create it with 'let' before using it.",
+                     'let {name} be 5\nprint {name}'),
+    "repeat_let": ("'{name}' already has a value here. Use 'set' to change it.",
+                   'let {name} be 1\nset {name} to 2\nprint {name}'),
+    "name": ("a name must start with a letter or an underscore. Use a name like 'score'.",
+             'let score be 10\nprint score'),
+    "reserved": ("'{name}' is a reserved word. Choose a different name, like 'score'.",
+                 'let score be 10\nprint score'),
+    "no_value": ("a value is missing. Add a number, a name or text in double quotes.",
+                 'let score be 10\nprint score'),
+    "empty_print": ("what should 'print' show? Add text in double quotes or a value.",
+                    'print "Hello"'),
+    "print_many": ("'print' shows one value per line. Use a separate 'print' for each value.",
+                   'print "Total:"\nprint 42'),
+    "mixed_plus": ("can't join text and a number with '{op}'. To show both, print them on separate lines.",
+                   'print "Total:"\nprint 42'),
+    "plus": ("'{op}' needs two whole numbers or two pieces of text.",
+             'print 2 plus 3\nprint "Hi" plus "!"'),
+    "numbers": ("'{op}' needs a whole number on each side. Remove any quotes around numbers.",
+                'print 8 {op} 2'),
+    "logic": ("'{op}' needs true or false. Compare values to get a true or false answer.",
+              'print true {op} false'),
+    "negate": ("'{op}' needs a true or false value.", 'print {op} false'),
+    "negative": ("use a minus sign only before a whole number.", 'print -3'),
+    "zero": ("division by zero is undefined. Choose a number other than zero after '{op}'.",
+             'print 12 {op} 3'),
+    "condition": ("expected a boolean. The condition after '{head}' must be true or false. Try a comparison.",
+                  '{block}'),
+    "no_condition": ("'{head}' needs a condition on the same line.",
+                     '{block}'),
+    "end": ("missing 'end' for this {head} block. Add 'end' on its own line after the last instruction.",
+            '{block}'),
+    "extra_end": ("unexpected 'end'. Each block needs just one closing 'end'.",
+                  'if true\n    print "Hello"\nend'),
+    "otherwise": ("unexpected 'otherwise'. Put it inside an 'if' block before its 'end'.",
+                  'if true\n    print "Yes"\notherwise\n    print "No"\nend'),
+    "else": ("write 'otherwise' on its own line for the alternative branch.",
+             'if false\n    print "Yes"\notherwise\n    print "No"\nend'),
+    "otherwise_if": ("put the second 'if' on a new line after 'otherwise'. Close both decisions with 'end'.",
+                     'let n be 2\nif n is 1\n    print "One"\notherwise\n    if n is 2\n        print "Two"\n    end\nend'),
+    "semicolon": ("remove the semicolon. In readable code, put each instruction on its own line.",
+                  'let x be 5\nprint x'),
+    "brace": ("remove the braces. Start the next instruction on a new line and close the block with 'end'.",
+              'if true\n    print "Hello"\nend'),
+    "colon": ("remove the colon. Start the next instruction on a new line and close the block with 'end'.",
+              'if true\n    print "Hello"\nend'),
+    "lines": ("expected the end of this line. Put each instruction on its own line.",
+              'print 1\nprint 2'),
+    "quote": ("this text needs a closing double quote on the same line.", 'print "Hello"'),
+    "single_quote": ("put text inside double quotes.", 'print "Hello"'),
+    "decimal": ("only whole numbers are supported. Use whole units such as cents.",
+                'let cents be 1250\nprint cents'),
+    "list_comma": ("expected ']' or a comma between list items. Separate items with commas.",
+                   'print [1, 2, 3]'),
+    "list_close": ("close the list with ']' on the same line.", 'print [1, 2, 3]'),
+    "list_tail": ("a list item is missing. Remove the extra comma or add a value.", 'print [1, 2]'),
+    "paren": ("close the parentheses with ')' on the same line. Separate arguments with commas.",
+              'print (2 plus 3) times 4'),
+    "each": ("write 'for each' followed by a name, 'in' and a list.",
+             'for each item in [1, 2]\n    print item\nend'),
+    "in": ("put 'in' before the list to visit each item.",
+           'for each item in [1, 2]\n    print item\nend'),
+    "not_list": ("for each expects a list. Put the items inside square brackets.",
+                 'for each item in [1, 2]\n    print item\nend'),
+    "return": ("return outside a function. Put 'return' inside 'define' or use 'print' to show a value.",
+               'define double(n)\n    return n times 2\nend\nprint double(3)'),
+    "function": ("put parentheses after the function name, even if it takes no values.",
+                 'define greet()\n    print "Hello"\nend\ngreet()'),
+    "unknown_function": ("undefined function '{name}'. Check the spelling or create it with 'define'.",
+                         'define {name}()\n    print "Hello"\nend\n{name}()'),
+    "duplicate_param": ("duplicate parameter '{name}'. Give each input a different name.",
+                        'define sum(a, b)\n    return a plus b\nend\nprint sum(1, 2)'),
+}
+
+BLOCK_EXAMPLES = {
+    "if": 'let age be 18\nif age is at least 18\n    print "Welcome"\nend',
+    "while": 'let n be 1\nwhile n is greater than 0\n    print n\n    set n to n minus 1\nend',
+    "for": 'for each item in [1, 2]\n    print item\nend',
+    "define": 'define greet()\n    print "Hello"\nend\ngreet()',
+}
 
 
 class LanguageError(Exception):
-    pass
+    def __init__(self, message, *, code=None, example=None):
+        super().__init__(message)
+        self.code = code
+        self.example = example
+
+
+def problem(token, code, **fields):
+    message, example = DIAGNOSTICS[code]
+    explanation = message.format(**fields)
+    if len(fields.get("name", "")) > 64:
+        fields["name"] = "score"
+    raise LanguageError(f"{token.line}:{token.col}: {explanation}",
+                        code=code, example=example.format(**fields))
+
+
+def sample_value(token):
+    # Never execute the right-hand side to build a suggestion.
+    if token.kind in {"NUMBER", "true", "false", "nil"} and len(token.value) <= 12:
+        return token.value
+    return "3"
 
 
 @dataclass(frozen=True)
@@ -50,6 +175,14 @@ def lex(source, keep_newlines=False):
         if kind in {"SPACE", "COMMENT"}:
             continue
         if kind == "BAD":
+            if val == '"':
+                problem(t, "quote")
+            if val == "'":
+                problem(t, "single_quote")
+            if val == ":":
+                problem(t, "colon")
+            if val == "." and m.end() < len(source) and source[m.end()].isdigit():
+                problem(t, "decimal")
             t.fail(f"unexpected character {val!r}")
         if kind == "SYMBOL" or (kind == "NAME" and val in KEYWORDS):
             t = Token(val, val, t.line, t.col)
@@ -59,6 +192,7 @@ def lex(source, keep_newlines=False):
 
 # Expressions and statements are tuples beginning with their node type and source token.
 class Parser:
+    readable = False
     PRECEDENCE = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, "<=": 4,
                   ">": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
 
@@ -82,6 +216,17 @@ class Parser:
     def expect(self, kind):
         t = self.peek()
         if t.kind != kind:
+            if self.readable:
+                if kind == "]":
+                    problem(t, "list_close" if t.kind in {"NEWLINE", "EOF"} else "list_comma")
+                if kind == ")":
+                    problem(t, "paren")
+                if kind == "(":
+                    problem(t, "function")
+                if kind == "NAME":
+                    if t.kind in KEYWORDS:
+                        problem(t, "reserved", name=t.value)
+                    problem(t, "name")
             t.fail(f"expected {kind!r}, got {t.value or 'end of file'!r}")
         return self.take()
 
@@ -200,6 +345,8 @@ class Parser:
             values = []
             if self.peek().kind != "]":
                 while True:
+                    if self.readable and self.peek().kind in {"]", ","}:
+                        problem(self.peek(), "list_tail")
                     values.append(self.expr())
                     if not self.accept(","):
                         break
@@ -209,21 +356,26 @@ class Parser:
             left = self.expr()
             self.expect(")")
         else:
+            if self.readable:
+                if t.kind in {";", "{", "}"}:
+                    problem(t, "semicolon" if t.kind == ";" else "brace")
+                if t.kind in {"NEWLINE", "EOF", ")", "]"}:
+                    problem(t, "no_value")
             t.fail(f"expected expression, got {t.value or 'end of file'!r}")
         while True:
             kind, count = self.operator()
             if self.PRECEDENCE.get(kind, 0) < minimum:
                 break
             first = self.take()
-            for _ in range(count - 1):
-                self.take()
-            op = Token(kind, first.value, first.line, first.col)
+            spelling = " ".join([first.value] + [self.take().value for _ in range(count - 1)])
+            op = Token(kind, spelling, first.line, first.col)
             right = self.expr(self.PRECEDENCE[kind] + 1)
             left = ("binary", op, left, right)
         return left
 
 
 class ReadableParser(Parser):
+    readable = True
     # Longest words first: "is at least" is one operator, not three.
     PHRASES = [
         (("is", "at", "least"), ">="), (("is", "at", "most"), "<="),
@@ -243,12 +395,18 @@ class ReadableParser(Parser):
 
     def need_word(self, value, context=""):
         if not self.word(value):
+            if value in {"be", "to"}:
+                after = self.i + int(self.peek().kind == "=")
+                problem(self.peek(), "let_be" if value == "be" else "set_to",
+                        name=self.tokens[self.i - 1].value, value=sample_value(self.tokens[after]))
+            if value in {"in", "each"}:
+                problem(self.peek(), value)
             self.peek().fail(f"expected {value!r}" + (f" {context}" if context else ""))
         return self.take()
 
     def validate_name(self, token):
         if token.value in self.RESERVED:
-            token.fail(f"{token.value!r} is a reserved word in readable syntax; choose another name")
+            problem(token, "reserved", name=token.value)
 
     def name(self):
         t = self.expect("NAME")
@@ -256,6 +414,19 @@ class ReadableParser(Parser):
         return t
 
     def operator(self):
+        # Diagnose broken phrases before the shorter 'is' consumes their prefix.
+        words_here = [t.value for t in self.tokens[self.i:self.i + 3]]
+        if words_here[:2] in (["is", "greater"], ["is", "less"]):
+            third = self.tokens[self.i + 2]
+            if third.value != "than":
+                problem(third, "then_than" if third.value == "then" else "missing_than",
+                        direction=words_here[1])
+        if words_here[:2] in (["greater", "than"], ["less", "than"]):
+            problem(self.peek(), "missing_is", direction=words_here[0])
+        if words_here in (["is", "at", "lease"], ["is", "at", "lest"]):
+            problem(self.tokens[self.i + 2], "at_least")
+        if words_here[0] == "divided" and words_here[1] != "by":
+            problem(self.peek(), "divided_by")
         for words, kind in self.PHRASES:
             end = self.i + len(words)
             if tuple(t.value for t in self.tokens[self.i:end]) == words:
@@ -269,11 +440,18 @@ class ReadableParser(Parser):
         while self.accept("NEWLINE"):
             pass
 
-    def line_end(self, header=False):
+    def line_end(self):
         if self.accept("NEWLINE"):
             self.skip_lines()
-        elif self.peek().kind != "EOF" or header:
-            self.peek().fail("expected the end of this line; put each instruction on its own line")
+        elif self.peek().kind != "EOF":
+            t = self.peek()
+            if t.kind in {";", "{", "}"}:
+                problem(t, "semicolon" if t.kind == ";" else "brace")
+            prev = self.tokens[self.i - 1]
+            if t.kind == "=" and prev.value not in self.RESERVED:
+                problem(t, "compare", name=prev.value if prev.kind == "NAME" else "x",
+                        value=sample_value(self.tokens[self.i + 1]))
+            problem(t, "lines")
 
     def program(self):
         self.skip_lines()
@@ -286,7 +464,7 @@ class ReadableParser(Parser):
         result = []
         while not self.word("end") and not (allow_otherwise and self.word("otherwise")):
             if self.peek().kind == "EOF":
-                opening.fail(f"missing 'end' for this {opening.value} block")
+                problem(opening, "end", head=opening.value, block=BLOCK_EXAMPLES[opening.value])
             result.append(self.statement())
         return result
 
@@ -303,12 +481,12 @@ class ReadableParser(Parser):
             while True:
                 param = self.name()
                 if param.value in params:
-                    param.fail("duplicate parameter")
+                    problem(param, "duplicate_param", name=param.value)
                 params.append(param.value)
                 if not self.accept(","):
                     break
         self.expect(")")
-        self.line_end(header=True)
+        self.line_end()
         self.in_function = True
         body = self.body(t)
         self.in_function = False
@@ -330,28 +508,36 @@ class ReadableParser(Parser):
             self.line_end()
             return ("assign", t, name, value)
         if self.accept("print"):
+            if self.peek().kind in {"NEWLINE", "EOF"}:
+                problem(self.peek(), "empty_print")
             value = self.expr()
+            if self.peek().kind == ",":
+                problem(self.peek(), "print_many")
             self.line_end()
             return ("print", t, value)
         if self.accept("return"):
             if not self.in_function:
-                t.fail("return outside a function")
+                problem(t, "return")
             value = ("literal", t, None) if self.peek().kind in {"NEWLINE", "EOF"} else self.expr()
             self.line_end()
             return ("return", t, value)
+        if t.kind in {"if", "while"} and self.tokens[self.i + 1].kind in {"NEWLINE", "EOF"}:
+            problem(t, "no_condition", head=t.value, block=BLOCK_EXAMPLES[t.value])
         if self.accept("if"):
             condition = self.expr()
-            self.line_end(header=True)
+            self.line_end()
             yes = self.body(t, allow_otherwise=True)
             no = []
             if self.accept_word("otherwise"):
-                self.line_end(header=True)
+                if self.peek().kind == "if":
+                    problem(self.peek(), "otherwise_if")
+                self.line_end()
                 no = self.body(t)
             self.close()
             return ("if", t, condition, yes, no)
         if self.accept("while"):
             condition = self.expr()
-            self.line_end(header=True)
+            self.line_end()
             loop = self.body(t)
             self.close()
             return ("while", t, condition, loop)
@@ -360,25 +546,48 @@ class ReadableParser(Parser):
             name = self.name()
             self.need_word("in", "after the loop variable")
             items = self.expr()
-            self.line_end(header=True)
+            self.line_end()
             loop = self.body(t)
             self.close()
             return ("for", t, name, items, loop)
         if self.word("define") or t.kind == "fn":
             t.fail("functions must be declared at top level; use 'define name(...)'")
-        if self.word("otherwise") or self.word("end"):
-            t.fail(f"unexpected {t.value!r}; check which block it belongs to")
+        if self.word("otherwise") or self.word("end") or self.word("else"):
+            problem(t, "extra_end" if self.word("end") else t.value)
+        if t.kind == "NAME" and t.value not in self.RESERVED and self.tokens[self.i + 1].kind == "=":
+            problem(self.tokens[self.i + 1], "assignment", name=t.value)
         value = self.expr()
         self.line_end()
         return ("expr", t, value)
 
 
-def parse_source(source):
+def _prefer_readable_error(tokens):
+    # Only consulted after a classic parse has failed. A trailing semicolon
+    # must not turn a readable declaration into a request to write '='.
+    markers = {"be", "set", "define", "otherwise", "end", "each", "is",
+               "plus", "minus", "times", "divided", "modulo", "and", "or", "not"}
+    if any(t.kind == "NAME" and t.value in markers for t in tokens):
+        return True
+    if any(t.kind in {"fn", "=", "{", "}"} for t in tokens):
+        return False
+    return all(tokens[i + 1].kind in {"NEWLINE", "EOF"}
+               for i, t in enumerate(tokens) if t.kind == ";")
+
+
+def _parse(source):
     tokens = lex(source, keep_newlines=True)
-    # Older valid sources retain their original syntax and whitespace behavior.
     if any(t.kind in {";", "{", "}"} for t in tokens):
-        return Parser(source, [t for t in tokens if t.kind != "NEWLINE"]).program()
-    return ReadableParser(source, tokens).program()
+        try:
+            classic = Parser(source, [t for t in tokens if t.kind != "NEWLINE"])
+            return classic.program(), False
+        except LanguageError:
+            if not _prefer_readable_error(tokens):
+                raise
+    return ReadableParser(source, tokens).program(), True
+
+
+def parse_source(source):
+    return _parse(source)[0]
 
 
 class Scope:
@@ -386,16 +595,22 @@ class Scope:
         self.parent = parent
         self.values = {}
 
-    def lookup(self, token):
+    def lookup(self, token, readable=False, assignment=None):
         env = self
         while env is not None:
             if token.value in env.values:
                 return env
             env = env.parent
+        if readable:
+            if assignment is not None:
+                problem(token, "first_set", name=token.value, value=sample_value(assignment))
+            problem(token, "unknown_name", name=token.value)
         token.fail(f"undefined variable {token.value!r}; create it before using it")
 
-    def define(self, token, value):
+    def define(self, token, value, readable=False):
         if token.value in self.values:
+            if readable:
+                problem(token, "repeat_let", name=token.value)
             token.fail(f"variable {token.value!r} already declared in this scope")
         self.values[token.value] = value
 
@@ -431,8 +646,12 @@ def display(value):
     return str(value)
 
 
-def boolean(token, value):
+def boolean(token, value, readable=False):
     if type(value) is not bool:
+        if readable:
+            if token.kind in {"if", "while"}:
+                problem(token, "condition", head=token.value, block=BLOCK_EXAMPLES[token.value])
+            problem(token, "negate" if token.kind == "!" else "logic", op=token.value)
         token.fail("expected a boolean")
     return value
 
@@ -442,9 +661,10 @@ class Interpreter:
         self.global_scope = Scope()
         self.functions = {}
         self.output = output
+        self.readable = True
 
     def run(self, source):
-        program = parse_source(source)
+        program, self.readable = _parse(source)
         for node in program:
             if node[0] == "fn":
                 _, _, name, params, body = node
@@ -458,10 +678,10 @@ class Interpreter:
             kind, t, *args = node
             if kind == "let":
                 name, value = args
-                env.define(name, self.evaluate(value, env))
+                env.define(name, self.evaluate(value, env), self.readable)
             elif kind == "assign":
                 name, value = args
-                target = env.lookup(name)
+                target = env.lookup(name, self.readable, value[1])
                 target.values[name.value] = self.evaluate(value, env)
             elif kind == "print":
                 self.output(display(self.evaluate(args[0], env)))
@@ -471,16 +691,16 @@ class Interpreter:
                 raise Returned(self.evaluate(args[0], env))
             elif kind == "if":
                 cond, yes, no = args
-                self.execute(yes if boolean(t, self.evaluate(cond, env)) else no, Scope(env))
+                self.execute(yes if boolean(t, self.evaluate(cond, env), self.readable) else no, Scope(env))
             elif kind == "while":
                 cond, loop = args
-                while boolean(t, self.evaluate(cond, env)):
+                while boolean(t, self.evaluate(cond, env), self.readable):
                     self.execute(loop, Scope(env))
             elif kind == "for":
                 name, items, loop = args
                 values = self.evaluate(items, env)
                 if type(values) is not list:
-                    t.fail("for each expects a list; use square brackets, such as [1, 2, 3]")
+                    problem(t, "not_list")
                 for value in values:
                     local = Scope(env)
                     local.define(name, value)
@@ -493,9 +713,11 @@ class Interpreter:
         if kind == "list":
             return [self.evaluate(item, env) for item in args[0]]
         if kind == "name":
-            return env.lookup(t).values[t.value]
+            return env.lookup(t, self.readable).values[t.value]
         if kind == "call":
             if t.value not in self.functions:
+                if self.readable:
+                    problem(t, "unknown_function", name=t.value)
                 t.fail(f"undefined function {t.value!r}")
             params, body = self.functions[t.value]
             if len(params) != len(args[0]):
@@ -511,16 +733,18 @@ class Interpreter:
         if kind == "unary":
             value = self.evaluate(args[0], env)
             if t.kind == "!":
-                return not boolean(t, value)
+                return not boolean(t, value, self.readable)
             if type(value) is not int:
+                if self.readable:
+                    problem(t, "negative")
                 t.fail("unary - requires an integer")
             return -value
         left = self.evaluate(args[0], env)
         op = t.kind
         if op == "&&":
-            return boolean(t, left) and boolean(t, self.evaluate(args[1], env))
+            return boolean(t, left, self.readable) and boolean(t, self.evaluate(args[1], env), self.readable)
         if op == "||":
-            return boolean(t, left) or boolean(t, self.evaluate(args[1], env))
+            return boolean(t, left, self.readable) or boolean(t, self.evaluate(args[1], env), self.readable)
         right = self.evaluate(args[1], env)
         if op in {"==", "!="}:
             same = equal_values(left, right)
@@ -528,8 +752,14 @@ class Interpreter:
         if op == "+" and type(left) is type(right) is str:
             return left + right
         if type(left) is not int or type(right) is not int:
+            if self.readable:
+                if op == "+" and {type(left), type(right)} == {int, str}:
+                    problem(t, "mixed_plus", op=t.value)
+                problem(t, "plus" if op == "+" else "numbers", op=t.value)
             t.fail(f"operator {op!r} requires integers" + (" or two strings" if op == "+" else ""))
         if op in {"/", "%"} and right == 0:
+            if self.readable:
+                problem(t, "zero", op=t.value)
             t.fail("division by zero; choose a divisor other than zero")
         operations = {
             "+": lambda: left + right, "-": lambda: left - right,
@@ -561,6 +791,10 @@ def main():
                 excerpt = lines[line - 1]
                 print("  " + excerpt.expandtabs(4), file=sys.stderr)
                 print("  " + " " * len(excerpt[:col - 1].expandtabs(4)) + "^", file=sys.stderr)
+        if exc.example:
+            print("\nWorking example", file=sys.stderr)
+            for line in exc.example.split("\n"):
+                print("  " + line, file=sys.stderr)
         return 1
     except (OSError, UnicodeError) as exc:
         print(f"{args.file}: {exc}", file=sys.stderr)

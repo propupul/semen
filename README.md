@@ -1,4 +1,4 @@
-# Semen 0.2.1 — Conception Mode
+# Semen 0.2.2 — Better Communication
 
 **Blood walked so Semen could swim.**
 
@@ -98,6 +98,18 @@ Open [the playground](http://localhost:8000) or jump to [the AI code review](htt
 
 **Conception Mode** lets you predict the output, record a real execution, and replay it one step at a time. See which instructions ran, why a branch was chosen, what variables held at each step, and what had been printed so far. Then change the code, record it again, or make your own program. This is a browser-only inspection feature, not a change to language syntax.
 
+### Better Communication
+
+Even a one-letter mistake deserves a useful answer. Try **Fix a typo** in the playground.
+
+```text
+if age is greater then 18
+                  ^
+Did you mean 'is greater than'? Change 'then' to 'than'.
+```
+
+The interpreter points to the word that needs attention. For common mistakes it also gives you a complete, runnable example. Choose **Go to mistake** in the playground to edit your own code. The [beginner guide](GETTING_STARTED.md#when-something-goes-wrong) walks through the fix.
+
 ## Language reference
 
 See the [language reference](LANGUAGE_REFERENCE.md) for the complete syntax, operators, scope rules, classic syntax, and runtime limits.
@@ -111,6 +123,8 @@ Version 0.2 is experimental, not a production security sandbox. Real-world file,
 | 0.1 — Conception | Working interpreter and playground — available |
 | 0.2 — Fertilization | Readable syntax, lists, loops and beginner lessons — available |
 | 0.2.1 — Conception Mode | Step-by-step execution replay, scoped variable inspection and guided debugging — available |
+| 0.2.2 — Better Communication | Beginner-friendly errors, source pointers and working examples — available |
+| 0.3 — Shared DNA | Define the meaning of each instruction and a common program format for both interpreters |
 | Practical standard library | Plan useful data processing, JSON and explicit permission-based automation |
 | Multiplication and beyond | Explore concurrency and other advanced capabilities when they serve the mission |
 
@@ -135,7 +149,9 @@ python3 -m unittest -v
 node tests/playground.mjs
 ```
 
-The Python CLI and browser runtime share conformance cases. Node.js 22+ is recommended for the browser tests. Bug reports and pull requests are welcome; reproduction steps are appreciated.
+The Python CLI and browser runtime share conformance cases. Both test the error location, exact wording, working example and its output against `tests/diagnostics.json`. When updating the messages in `semen.py`, refresh the browser catalog with `python3 tools/export_diagnostics.py` and update the affected test cases.
+
+Node.js 22+ is recommended for the browser tests. Bug reports and pull requests are welcome; reproduction steps are appreciated.
 
 **We take software development seriously. We take ourselves considerably less seriously.**
 

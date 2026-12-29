@@ -40,19 +40,51 @@ function setStatus(text,type=""){status.textContent=text;status.className=type?(
 function running(on){runButton.replaceChildren();if(!on){const icon=document.createElement("span");icon.className="triangle";icon.setAttribute("aria-hidden","true");runButton.append(icon);}runButton.append(document.createTextNode(on?"Stop":mode==="trace"?"Record steps":"Run code"));}
 function finish(){if(active){active.terminate();active=null;}clearTimeout(timer);timer=null;running(false);}
 function stop(message="Execution stopped."){finish();setStatus("Stopped");timing.textContent="";output.textContent=message;output.className="";}
+function expandTabs(line){
+  let result="",width=0;
+  for(const ch of line){
+    const n=ch==="\t"?4-width%4:1;
+    result+=ch==="\t"?" ".repeat(n):ch;
+    width+=n;
+  }
+  return result;
+}
 function formatDiagnostic(message,source){
   const match=/^(\d+):(\d+): ([\s\S]*)$/.exec(message);
   if(!match)return "Error: "+message;
   const line=Number(match[1]),column=Number(match[2]),excerpt=source.split("\n")[line-1]||"";
-  const expanded=excerpt.replace(/\t/g,"    ");
-  const pad=[...excerpt].slice(0,column-1).join("").replace(/\t/g,"    ").length;
+  const expanded=expandTabs(excerpt);
+  const pad=[...expandTabs([...excerpt].slice(0,column-1).join(""))].length;
   const explanation=match[3].charAt(0).toUpperCase()+match[3].slice(1);
   return "Line "+line+", column "+column+": "+explanation+"\n\n"+expanded+"\n"+" ".repeat(pad)+"^";
+}
+function showRepair(data){
+  const repair=byId("repair"),button=byId("go-error"),sample=byId("repair-code");
+  repair.hidden=true;
+  button.onclick=null;
+  sample.replaceChildren();
+  if(!data?.example)return;
+  const where=/^(\d+):(\d+): /.exec(data.message);
+  if(!where)return;
+  const line=Number(where[1]),column=Number(where[2]);
+  colorize(sample,data.example);
+  repair.hidden=false;
+  button.onclick=()=>{
+    const lines=code.value.split("\n"),row=lines[line-1]||"";
+    // Interpreter columns count code points. Textarea offsets count UTF-16 units.
+    const left=[...row].slice(0,column-1).join("").length;
+    const start=lines.slice(0,line-1).reduce((sum,s)=>sum+s.length+1,0)+left;
+    const token=row.slice(left).match(/^[a-zA-Z_0-9]+|^./u)?.[0]||"";
+    code.focus();
+    code.setSelectionRange(start,start+token.length);
+    showLine(line);
+  };
 }
 function showOutput(lines,diagnostic="",empty="No output yet."){
   output.textContent=lines.length?lines.join("\n")+(diagnostic?"\n\n"+diagnostic:""):diagnostic||empty;
   output.className=diagnostic?"error":"";
-  byId("output-body").scrollTop=0;
+  const body=byId("output-body");
+  body.scrollTop=diagnostic&&lines.length?body.scrollHeight:0;
 }
 function renderMemory(scopes,unavailable=false){
   const container=byId("trace-memory");container.replaceChildren();
@@ -72,6 +104,7 @@ function renderMemory(scopes,unavailable=false){
   }
 }
 function clearReplay(){
+  showRepair(null);
   replay=null;stepIndex=0;showLine(null);byId("trace-nav").hidden=true;
   byId("output-label").textContent=mode==="trace"?"OUTPUT SO FAR":"OUTPUT";
   byId("trace-description").textContent="Record steps to investigate your program.";
@@ -108,6 +141,7 @@ function renderStep(){
   byId("trace-next").disabled=byId("trace-end").disabled=final;
   byId("output-label").textContent=final?"FINAL OUTPUT":"OUTPUT SO FAR";
   showOutput(data.lines.slice(0,step.outputCount),final&&!data.ok?formatDiagnostic(data.message,source):"",final?"Program completed without output.":"No output yet.");
+  showRepair(final?data:null);
   setStatus(final?(data.ok?"Completed":"Execution error"):"Replaying",final?(data.ok?"success":"error"):"");
   timing.textContent=final?data.ms.toFixed(1)+" ms":"";
 }
@@ -131,6 +165,7 @@ function runCode({focusReplay=false}={}){
       return;
     }
     showOutput(data.lines||[],data.ok?"":formatDiagnostic(data.message,source),"Program completed without output.");
+    showRepair(data);
     setStatus(data.ok?"Completed":"Execution error",data.ok?"success":"error");timing.textContent=data.ms.toFixed(1)+" ms";
   };
   worker.onerror=e=>{if(active!==worker)return;finish();showOutput([],"Runtime error: "+(e.message||"worker failed"));setStatus("Runtime error","error");};
@@ -169,7 +204,10 @@ code.addEventListener("keydown",e=>{
 });
 example.addEventListener("change",()=>loadExample());
 for(const button of document.querySelectorAll("[data-lesson]"))button.addEventListener("click",()=>{
-  example.value=button.dataset.lesson;setMode("trace");loadExample();
+  const typo=button.dataset.lesson==="typo";
+  if(typo&&code.value!==examples[example.value].source&&!window.confirm("Replace your edited playground code with the typo exercise?"))return;
+  example.value=button.dataset.lesson;setMode(typo?"normal":"trace");loadExample();
+  if(typo)runCode();
   byId("playground").scrollIntoView({behavior:"auto",block:"start"});
   code.focus({preventScroll:true});
 });

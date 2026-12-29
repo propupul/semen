@@ -79,6 +79,11 @@ for each number in [1, 2, 3, 4, 5]
     print verdict(number)
 end
 `},
+  typo:{name:"Fix a typo",source:`let age be 19
+if age is greater then 18
+    print "Welcome"
+end
+`,lesson:"Run this draft. Use the hint to fix one word and run it again. Can you make it print Welcome?"},
   error:{name:"Error reporting",source:`// Reproduction steps appreciated.
 let denominator be 0
 print 100 divided by denominator

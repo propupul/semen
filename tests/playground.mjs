@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {run,LanguageError} from "../docs/interpreter.mjs";
+import {diagnostics} from "../docs/diagnostics.mjs";
 import {examples, diskAlert, reviewRules} from "../docs/examples.mjs";
 const cases=[
  ["print 2+3*4; print (2+3)*4; print -2*3;",["14","20","-6"]],
@@ -48,6 +49,25 @@ assert.deepEqual(run(examples.access.source),["Access granted"]);
 assert.deepEqual(run(examples.expenses.source),["Total:","32"]);
 assert.deepEqual(run(examples.classic.source),["120"]);
 console.log(`${shared.length} shared readable cases and 4 new example checks passed.`);
+
+const mistakes=JSON.parse(readFileSync(new URL("./diagnostics.json",import.meta.url),"utf8"));
+assert.deepEqual(new Set(mistakes.map(c=>c.code)),new Set(Object.keys(diagnostics)));
+for(const c of mistakes){
+  assert.throws(()=>run(c.source),error=>{
+    assert.ok(error instanceof LanguageError);
+    assert.equal(error.code,c.code,c.source);
+    assert.equal(error.message,c.message,c.source);
+    assert.equal(error.example,c.example,c.source);
+    assert.deepEqual(run(error.example),c.output,c.source);
+    return true;
+  },c.source);
+  const r=recorded(c.source);
+  assert.equal(r.error?.message,c.message,c.source);
+  assert.equal(r.error?.example,c.example,c.source);
+  assert.equal(r.trace.at(-1).kind,"error",c.source);
+  assert.equal(r.trace.at(-1).line,Number(c.message.split(":")[0]),c.source);
+}
+console.log(mistakes.length+" shared diagnostic cases passed in normal and replay modes, including all working examples.");
 
 // Conception Mode uses the same evaluator, not a simulated lesson.
 function recorded(source,options={}){
@@ -183,5 +203,17 @@ self.onmessage({data:{source:examples.error.source,trace:true}});
 assert.equal(messages[1].ok,false);assert.equal(messages[1].trace.at(-1).kind,"error");
 self.onmessage({data:{source:examples.hello.source}});
 assert.equal(messages[2].ok,true);assert.deepEqual(messages[2].trace,[]);
+for(const trace of [false,true]){
+  self.onmessage({data:{source:examples.typo.source,trace}});
+  const result=messages.at(-1);
+  assert.equal(result.code,"then_than");
+  assert.match(result.message,/^2:19: Did you mean 'is greater than'/);
+  assert.deepEqual(run(result.example),["Yes"]);
+  assert.equal(result.trace.length>0,trace);
+}
+self.onmessage({data:{source:examples.typo.source.replace("then","than")}});
+assert.equal(messages.at(-1).ok,true);
+assert.equal(messages.at(-1).example,undefined);
+assert.deepEqual(messages.at(-1).lines,["Welcome"]);
 delete globalThis.self;
-console.log("3 worker integration checks passed.");
+console.log(messages.length+" worker integration checks passed.");

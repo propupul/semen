@@ -1,19 +1,40 @@
-// Independent, bounded browser implementation of Semen 0.2.1.
-export const VERSION = "0.2.1";
-export class LanguageError extends Error {}
+// Independent, bounded browser implementation of Semen 0.2.2.
+export const VERSION = "0.2.2";
+import {diagnostics, blocks} from "./diagnostics.mjs";
+
+export class LanguageError extends Error {
+  constructor(message, code=null, example=null) {
+    super(message);
+    this.code=code;
+    this.example=example;
+  }
+}
+
+function problem(t,code,fields={}){
+  const format=template=>template.replace(/\{(\w+)\}/g,(_,key)=>fields[key]);
+  const [message,example]=diagnostics[code];
+  const explanation=format(message);
+  if(fields.name?.length>64)fields={...fields,name:"score"};
+  throw new LanguageError(t.line+":"+t.col+": "+explanation,code,format(example));
+}
+const sampleValue=t=>["NUMBER","true","false","nil"].includes(t.k)&&t.v.length<=12?t.v:"3";
 const keyword = new Set("let fn return if else while print true false nil".split(" "));
 const precedence = {"||":1,"&&":2,"==":3,"!=":3,"<":4,"<=":4,">":4,">=":4,"+":5,"-":5,"*":6,"/":6,"%":6};
 const fail=(t,m)=>{throw new LanguageError(t.line+":"+t.col+": "+m);};
 const quote = s => "'" + s + "'";
 function lex(src,keepNewlines=false) {
   if (src.length>20000) throw new LanguageError("Playground source limit: 20,000 characters.");
-  const regex = /[ \t\r]+|\n|\/\/[^\n]*|"(?:[^"\\\r\n]|\\[^\r\n])*"|[0-9]+|[A-Za-z_][A-Za-z_0-9]*|==|!=|<=|>=|&&|\|\||[+*/%<>=!;(),{}\[\]-]|[^]/gy;
+  const regex = /[ \t\r]+|\n|\/\/[^\n]*|"(?:[^"\\\r\n]|\\[^\r\n])*"|[0-9]+|[A-Za-z_][A-Za-z_0-9]*|==|!=|<=|>=|&&|\|\||[+*/%<>=!;(),{}\[\]-]|[^]/gyu;
   const tokens=[]; let line=1,col=1;
   while (regex.lastIndex<src.length) {
     let m=regex.exec(src); if(!m) throw new LanguageError("Unable to tokenize source");
     const v=m[0], t={v,line,col,k:v}; col+=[...v].length;
     if(v==="\n"){if(keepNewlines)tokens.push({...t,k:"NEWLINE"});line++;col=1;continue;}
     if (/^[ \t\r]/.test(v)||v.startsWith("//")) continue;
+    if(v==='"')problem(t,"quote");
+    if(v==="'")problem(t,"single_quote");
+    if(v===":")problem(t,"colon");
+    if(v==="."&&/[0-9]/.test(src[regex.lastIndex]||""))problem(t,"decimal");
     if(v.startsWith('"')&&v.length>=2)t.k="STRING";
     else if (/^[0-9]+$/.test(v))t.k="NUMBER";
     else if (/^[A-Za-z_]/.test(v))t.k=keyword.has(v)?v:"NAME";
@@ -28,7 +49,20 @@ class Parser {
   peek(){return this.tokens[this.i];}
   take(){const t=this.peek();if(t.k!=="EOF")this.i++;return t;}
   accept(k){return this.peek().k===k?this.take():null;}
-  need(k){const t=this.peek();if(t.k!==k)fail(t,"expected "+quote(k)+", got "+quote(t.v||"end of file"));return this.take();}
+  need(k){
+    const t=this.peek();
+    if(t.k===k)return this.take();
+    if(this.readable){
+      if(k==="]")problem(t,["NEWLINE","EOF"].includes(t.k)?"list_close":"list_comma");
+      if(k===")")problem(t,"paren");
+      if(k==="(")problem(t,"function");
+      if(k==="NAME"){
+        if(keyword.has(t.k))problem(t,"reserved",{name:t.v});
+        problem(t,"name");
+      }
+    }
+    fail(t,"expected "+quote(k)+", got "+quote(t.v||"end of file"));
+  }
   program(){const b=[];while(this.peek().k!=="EOF")b.push(this.peek().k==="fn"?this.fn():this.stmt());return b;}
   fn(){
     const t=this.need("fn"),name=this.need("NAME"),params=[];this.need("(");
@@ -57,10 +91,29 @@ class Parser {
     else if(["true","false","nil"].includes(t.k))left={kind:"literal",t,value:t.k==="true"?true:t.k==="false"?false:null};
     else if(this.unary(t))left={kind:"unary",t:{...t,k:this.unary(t)},value:this.expr(t.v==="not"?3:7)};
     else if(t.k==="NAME"){this.validateName(t);left={kind:"name",t};if(this.accept("(")){const args=[];if(this.peek().k!==")")do{args.push(this.expr());}while(this.accept(","));this.need(")");left={kind:"call",t,args};}}
-    else if(t.k==="["){const values=[];if(this.peek().k!=="]")do{values.push(this.expr());}while(this.accept(","));this.need("]");left={kind:"list",t,values};}
+    else if(t.k==="["){
+      const values=[];
+      if(this.peek().k!=="]")do{
+        if(this.readable&&["]",","].includes(this.peek().k))problem(this.peek(),"list_tail");
+        values.push(this.expr());
+      }while(this.accept(","));
+      this.need("]");left={kind:"list",t,values};
+    }
     else if(t.k==="("){left=this.expr();this.need(")");}
-    else fail(t,"expected expression, got "+quote(t.v||"end of file"));
-    while(true){const [k,count]=this.operator();if((precedence[k]||0)<min)break;const op={...this.take(),k};for(let i=1;i<count;i++)this.take();left={kind:"binary",t:op,left,right:this.expr(precedence[k]+1)};}
+    else {
+      if(this.readable){
+        if([";","{","}"].includes(t.k))problem(t,t.k===";"?"semicolon":"brace");
+        if(["NEWLINE","EOF",")","]"].includes(t.k))problem(t,"no_value");
+      }
+      fail(t,"expected expression, got "+quote(t.v||"end of file"));
+    }
+    while(true){
+      const [k,count]=this.operator();
+      if((precedence[k]||0)<min)break;
+      const op={...this.take(),k};
+      for(let i=1;i<count;i++)op.v+=" "+this.take().v;
+      left={kind:"binary",t:op,left,right:this.expr(precedence[k]+1)};
+    }
     return left;
   }
 }
@@ -74,53 +127,119 @@ const phrases=[
 ];
 const reserved=new Set("be set to define otherwise end for each in is at least most greater less than not plus minus times divided by modulo and or".split(" "));
 class ReadableParser extends Parser {
+  get readable(){return true;}
   word(word){const t=this.peek();return t.v===word&&(t.k==="NAME"||t.k===word);}
   acceptWord(word){return this.word(word)?this.take():null;}
-  needWord(word,context=""){if(!this.word(word))fail(this.peek(),"expected "+quote(word)+(context?" "+context:""));return this.take();}
-  validateName(t){if(reserved.has(t.v))fail(t,quote(t.v)+" is a reserved word in readable syntax; choose another name");}
+  needWord(word,context=""){
+    if(this.word(word))return this.take();
+    if(word==="be"||word==="to"){
+      const after=this.i+(this.peek().k==="="?1:0);
+      problem(this.peek(),word==="be"?"let_be":"set_to",{
+        name:this.tokens[this.i-1].v,value:sampleValue(this.tokens[after])
+      });
+    }
+    if(word==="in"||word==="each")problem(this.peek(),word);
+    fail(this.peek(),"expected "+quote(word)+(context?" "+context:""));
+  }
+  validateName(t){if(reserved.has(t.v))problem(t,"reserved",{name:t.v});}
   name(){const t=this.need("NAME");this.validateName(t);return t;}
-  operator(){for(const [words,k] of phrases)if(words.every((word,i)=>this.tokens[this.i+i]?.v===word))return [k,words.length];return super.operator();}
+  operator(){
+    const first=this.peek(),second=this.tokens[this.i+1],third=this.tokens[this.i+2];
+    if(first.v==="is"&&["greater","less"].includes(second.v)&&third.v!=="than"){
+      problem(third,third.v==="then"?"then_than":"missing_than",{direction:second.v});
+    }
+    if(["greater","less"].includes(first.v)&&second.v==="than")problem(first,"missing_is",{direction:first.v});
+    if(first.v==="is"&&second.v==="at"&&["lease","lest"].includes(third.v))problem(third,"at_least");
+    if(first.v==="divided"&&second.v!=="by")problem(first,"divided_by");
+    for(const [words,k] of phrases)if(words.every((word,i)=>this.tokens[this.i+i]?.v===word))return [k,words.length];
+    return super.operator();
+  }
   unary(t){return t.k==="NAME"&&t.v==="not"?"!":super.unary(t);}
   skipLines(){while(this.accept("NEWLINE")){}}
-  lineEnd(header=false){if(this.accept("NEWLINE"))this.skipLines();else if(this.peek().k!=="EOF"||header)fail(this.peek(),"expected the end of this line; put each instruction on its own line");}
+  lineEnd(){
+    if(this.accept("NEWLINE")){this.skipLines();return;}
+    const t=this.peek();
+    if(t.k==="EOF")return;
+    if([";","{","}"].includes(t.k))problem(t,t.k===";"?"semicolon":"brace");
+    const prev=this.tokens[this.i-1];
+    if(t.k==="="&&!reserved.has(prev.v)){
+      problem(t,"compare",{name:prev.k==="NAME"?prev.v:"x",value:sampleValue(this.tokens[this.i+1])});
+    }
+    problem(t,"lines");
+  }
   program(){this.skipLines();const b=[];while(this.peek().k!=="EOF")b.push(this.word("define")?this.fn():this.stmt());return b;}
   body(opening,allowOtherwise=false){
-    const b=[];while(!this.word("end")&&!(allowOtherwise&&this.word("otherwise"))){if(this.peek().k==="EOF")fail(opening,"missing 'end' for this "+opening.v+" block");b.push(this.stmt());}return b;
+    const b=[];while(!this.word("end")&&!(allowOtherwise&&this.word("otherwise"))){if(this.peek().k==="EOF")problem(opening,"end",{head:opening.v,block:blocks[opening.v]});b.push(this.stmt());}return b;
   }
   close(){this.needWord("end");this.lineEnd();}
   fn(){
     const t=this.needWord("define"),name=this.name(),params=[];this.need("(");
-    if(this.peek().k!==")")do{const p=this.name();if(params.includes(p.v))fail(p,"duplicate parameter");params.push(p.v);}while(this.accept(","));
-    this.need(")");this.lineEnd(true);this.inFn=true;const body=this.body(t);this.inFn=false;this.close();return {kind:"fn",t,name,params,body};
+    if(this.peek().k!==")")do{const p=this.name();if(params.includes(p.v))problem(p,"duplicate_param",{name:p.v});params.push(p.v);}while(this.accept(","));
+    this.need(")");this.lineEnd();this.inFn=true;const body=this.body(t);this.inFn=false;this.close();return {kind:"fn",t,name,params,body};
   }
   stmt(){
     const t=this.peek();
     if(this.accept("let")){const name=this.name();this.needWord("be","after the variable name");const value=this.expr();this.lineEnd();return {kind:"let",t,name,value};}
     if(this.acceptWord("set")){const name=this.name();this.needWord("to","after the variable name");const value=this.expr();this.lineEnd();return {kind:"assign",t,name,value};}
-    if(this.accept("print")){const value=this.expr();this.lineEnd();return {kind:"print",t,value};}
-    if(this.accept("return")){if(!this.inFn)fail(t,"return outside a function");const value=["NEWLINE","EOF"].includes(this.peek().k)?{kind:"literal",t,value:null}:this.expr();this.lineEnd();return {kind:"return",t,value};}
-    if(this.accept("if")){const cond=this.expr();this.lineEnd(true);const yes=this.body(t,true);let no=[];if(this.acceptWord("otherwise")){this.lineEnd(true);no=this.body(t);}this.close();return {kind:"if",t,cond,yes,no};}
-    if(this.accept("while")){const cond=this.expr();this.lineEnd(true);const body=this.body(t);this.close();return {kind:"while",t,cond,body};}
-    if(this.acceptWord("for")){this.needWord("each","after 'for'");const name=this.name();this.needWord("in","after the loop variable");const items=this.expr();this.lineEnd(true);const body=this.body(t);this.close();return {kind:"for",t,name,items,body};}
+    if(this.accept("print")){
+      if(["NEWLINE","EOF"].includes(this.peek().k))problem(this.peek(),"empty_print");
+      const value=this.expr();
+      if(this.peek().k===",")problem(this.peek(),"print_many");
+      this.lineEnd();return {kind:"print",t,value};
+    }
+    if(["if","while"].includes(t.k)&&["NEWLINE","EOF"].includes(this.tokens[this.i+1].k)){
+      problem(t,"no_condition",{head:t.v,block:blocks[t.v]});
+    }
+    if(this.accept("return")){if(!this.inFn)problem(t,"return");const value=["NEWLINE","EOF"].includes(this.peek().k)?{kind:"literal",t,value:null}:this.expr();this.lineEnd();return {kind:"return",t,value};}
+    if(this.accept("if")){const cond=this.expr();this.lineEnd();const yes=this.body(t,true);let no=[];if(this.acceptWord("otherwise")){if(this.peek().k==="if")problem(this.peek(),"otherwise_if");this.lineEnd();no=this.body(t);}this.close();return {kind:"if",t,cond,yes,no};}
+    if(this.accept("while")){const cond=this.expr();this.lineEnd();const body=this.body(t);this.close();return {kind:"while",t,cond,body};}
+    if(this.acceptWord("for")){this.needWord("each","after 'for'");const name=this.name();this.needWord("in","after the loop variable");const items=this.expr();this.lineEnd();const body=this.body(t);this.close();return {kind:"for",t,name,items,body};}
     if(this.word("define")||t.k==="fn")fail(t,"functions must be declared at top level; use 'define name(...)'");
-    if(this.word("otherwise")||this.word("end"))fail(t,"unexpected "+quote(t.v)+"; check which block it belongs to");
+    if(this.word("otherwise")||this.word("end")||this.word("else"))problem(t,t.v==="end"?"extra_end":t.v);
+    if(t.k==="NAME"&&!reserved.has(t.v)&&this.tokens[this.i+1].k==="=")problem(this.tokens[this.i+1],"assignment",{name:t.v});
     const value=this.expr();this.lineEnd();return {kind:"expr",t,value};
   }
 }
+// Choose the diagnostic dialect only after ruling out a complete classic
+// program. This keeps classic identifiers like "end" and "times" valid.
+function preferReadableError(tokens){
+  const markers=new Set("be set define otherwise end each is plus minus times divided modulo and or not".split(" "));
+  if(tokens.some(t=>t.k==="NAME"&&markers.has(t.v)))return true;
+  if(tokens.some(t=>["fn","=","{","}"].includes(t.k)))return false;
+  return tokens.every((t,i)=>t.k!==";"||["NEWLINE","EOF"].includes(tokens[i+1].k));
+}
 function parseSource(source){
   const tokens=lex(source,true);
-  return tokens.some(t=>[";","{","}"].includes(t.k))
-    ? new Parser(source,tokens.filter(t=>t.k!=="NEWLINE")).program()
-    : new ReadableParser(source,tokens).program();
+  if(tokens.some(t=>[";","{","}"].includes(t.k))){
+    try{
+      const parser=new Parser(source,tokens.filter(t=>t.k!=="NEWLINE"));
+      return [parser.program(),false];
+    }catch(error){
+      if(!(error instanceof LanguageError)||!preferReadableError(tokens))throw error;
+    }
+  }
+  return [new ReadableParser(source,tokens).program(),true];
 }
 
 class Scope{
   constructor(parent=null,label="Program"){this.parent=parent;this.label=label;this.values=new Map();}
-  lookup(t){for(let e=this;e;e=e.parent)if(e.values.has(t.v))return e;fail(t,"undefined variable "+quote(t.v)+"; create it before using it");}
-  define(t,v){if(this.values.has(t.v))fail(t,"variable "+quote(t.v)+" already declared in this scope");this.values.set(t.v,v);}
+  lookup(t,readable,assignment=null){
+    for(let e=this;e;e=e.parent)if(e.values.has(t.v))return e;
+    if(readable){
+      if(assignment)problem(t,"first_set",{name:t.v,value:sampleValue(assignment)});
+      problem(t,"unknown_name",{name:t.v});
+    }
+    fail(t,"undefined variable "+quote(t.v)+"; create it before using it");
+  }
+  define(t,v,readable){
+    if(this.values.has(t.v)){
+      if(readable)problem(t,"repeat_let",{name:t.v});
+      fail(t,"variable "+quote(t.v)+" already declared in this scope");
+    }
+    this.values.set(t.v,v);
+  }
 }
 class Returned{constructor(value){this.value=value;}}
-const bool=(t,v)=>{if(typeof v!=="boolean")fail(t,"expected a boolean");return v;};
 const scalar=v=>v===null?"nil":String(v);
 function display(t,v,tick){
   if(!Array.isArray(v))return scalar(v);
@@ -170,6 +289,15 @@ function snapshot(env){
 export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{},onTrace=null,maxTraceSteps=400,onTraceLimit=()=>{}}={}){
   let remaining=maxSteps,depth=0,outputSize=0; const lines=[],global=new Scope(),functions=new Map(),calls=[];
   let traceCount=0,traceLimited=false,errorRecorded=false;
+  let readable=true;
+  function bool(t,v){
+    if(typeof v==="boolean")return v;
+    if(readable){
+      if(["if","while"].includes(t.k))problem(t,"condition",{head:t.v,block:blocks[t.v]});
+      problem(t,t.k==="!"?"negate":"logic",{op:t.v});
+    }
+    fail(t,"expected a boolean");
+  }
   // Recording is observational. The same evaluator runs with or without it.
   // Limit the number of snapshots independently of ordinary execution limits.
   const record=(kind,t,env,describe)=>{
@@ -194,11 +322,11 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{},onTrace=
     try{
       for(const n of body){const {kind,t}=n;tick(t);
         if(kind==="let"){
-          const value=evaluate(n.value,env);env.define(n.name,value);
+          const value=evaluate(n.value,env);env.define(n.name,value,readable);
           record("declare",t,env,()=> "Remember "+shorten(n.name.v)+" as "+preview(value).value+".");
         }
         else if(kind==="assign"){
-          const target=env.lookup(n.name),value=evaluate(n.value,env);target.values.set(n.name.v,value);
+          const target=env.lookup(n.name,readable,n.value.t),value=evaluate(n.value,env);target.values.set(n.name.v,value);
           record("assign",t,env,()=> "Change "+shorten(n.name.v)+" to "+preview(value).value+".");
         }
         else if(kind==="print"){
@@ -229,7 +357,7 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{},onTrace=
           }
         }
         else if(kind==="for"){
-          const items=evaluate(n.items,env);if(!Array.isArray(items))fail(t,"for each expects a list; use square brackets, such as [1, 2, 3]");
+          const items=evaluate(n.items,env);if(!Array.isArray(items))problem(t,"not_list");
           let iteration=0;
           for(const item of items){
             tick(t);const local=new Scope(env,"List iteration "+(++iteration));local.define(n.name,item);
@@ -245,9 +373,9 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{},onTrace=
     const {kind,t}=n;tick(t);
     if(kind==="literal")return n.value;
     if(kind==="list")return n.values.map(item=>evaluate(item,env));
-    if(kind==="name")return env.lookup(t).values.get(t.v);
+    if(kind==="name")return env.lookup(t,readable).values.get(t.v);
     if(kind==="call"){
-      const f=functions.get(t.v);if(!f)fail(t,"undefined function "+quote(t.v));if(f.params.length!==n.args.length)fail(t,t.v+" expects "+f.params.length+" arguments, got "+n.args.length);
+      const f=functions.get(t.v);if(!f){if(readable)problem(t,"unknown_function",{name:t.v});fail(t,"undefined function "+quote(t.v));}if(f.params.length!==n.args.length)fail(t,t.v+" expects "+f.params.length+" arguments, got "+n.args.length);
       const vals=n.args.map(a=>evaluate(a,env)),local=new Scope(global,"Function "+shorten(t.v));
       f.params.forEach((p,i)=>local.values.set(p,vals[i]));
       if(++depth>maxDepth)fail(t,"playground recursion limit reached");
@@ -259,19 +387,30 @@ export function run(source,{maxSteps=50000,maxDepth=100,onOutput=()=>{},onTrace=
         return null;
       }catch(e){if(e instanceof Returned)return e.value;throw e;}finally{depth--;calls.pop();}
     }
-    if(kind==="unary"){const v=evaluate(n.value,env);if(t.k==="!")return !bool(t,v);if(typeof v!=="bigint")fail(t,"unary - requires an integer");return -v;}
+    if(kind==="unary"){const v=evaluate(n.value,env);if(t.k==="!")return !bool(t,v);if(typeof v!=="bigint"){if(readable)problem(t,"negative");fail(t,"unary - requires an integer");}return -v;}
     const l=evaluate(n.left,env),op=t.k;
     if(op==="&&")return bool(t,l)&&bool(t,evaluate(n.right,env));
     if(op==="||")return bool(t,l)||bool(t,evaluate(n.right,env));
     const r=evaluate(n.right,env);
     if(op==="=="||op==="!="){const same=equalValues(t,l,r,tick);return op==="=="?same:!same;}
     if(op==="+"&&typeof l==="string"&&typeof r==="string")return bounded(t,l+r);
-    if(typeof l!=="bigint"||typeof r!=="bigint")fail(t,"operator "+quote(op)+" requires integers"+(op==="+"?" or two strings":""));
-    if((op==="/"||op==="%")&&r===0n)fail(t,"division by zero; choose a divisor other than zero");
+    if(typeof l!=="bigint"||typeof r!=="bigint"){
+      if(readable){
+        const types=[typeof l,typeof r];
+        if(op==="+"&&types.includes("string")&&types.includes("bigint"))problem(t,"mixed_plus",{op:t.v});
+        problem(t,op==="+"?"plus":"numbers",{op:t.v});
+      }
+      fail(t,"operator "+quote(op)+" requires integers"+(op==="+"?" or two strings":""));
+    }
+    if((op==="/"||op==="%")&&r===0n){
+      if(readable)problem(t,"zero",{op:t.v});
+      fail(t,"division by zero; choose a divisor other than zero");
+    }
     switch(op){case "+":return bounded(t,l+r);case "-":return bounded(t,l-r);case "*":return bounded(t,l*r);case "/":return floor(l,r);case "%":return l-floor(l,r)*r;case "<":return l<r;case "<=":return l<=r;case ">":return l>r;case ">=":return l>=r;default:fail(t,"unknown operator");}
   }
   try{
-    const parsed=parseSource(source);
+    const [parsed,isReadable]=parseSource(source);
+    readable=isReadable;
     for(const n of parsed)if(n.kind==="fn"){if(functions.has(n.name.v))fail(n.name,"function "+quote(n.name.v)+" already declared");functions.set(n.name.v,n);}
     record("start",null,global,()=> "Ready. No instructions have executed yet.");
     execute(parsed.filter(n=>n.kind!=="fn"),global);

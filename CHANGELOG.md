@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 — Better Communication
+
+- Added guidance for 49 kinds of beginner mistakes. Both interpreters show the operator as written and a working example for each recognized mistake.
+- Added **Fix a typo** and **Go to mistake** in the playground. Conception Mode shows the example at the final step.
+- Kept valid classic programs working. Readable declarations with a stray semicolon now point to the punctuation.
+- Added shared tests for the messages, source positions, runnable examples and their output. The language grammar and type rules stay the same.
+
 ## 0.2.1 — Conception Mode
 
 - Added browser execution replay with previous, next, restart and finish controls.

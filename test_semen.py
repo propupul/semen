@@ -1,7 +1,15 @@
-import unittest
 import json
 from pathlib import Path
-from semen import Interpreter, LanguageError
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from semen import DIAGNOSTICS, Interpreter, LanguageError
+from tools.export_diagnostics import render
+
+
+ROOT = Path(__file__).resolve().parent
 
 
 class SemenTests(unittest.TestCase):
@@ -91,6 +99,35 @@ class SemenTests(unittest.TestCase):
                     self.assertIn(case["error"], str(ctx.exception))
                 else:
                     self.assertEqual(self.run_source(case["source"]), case["output"])
+
+    def test_diagnostic_catalog(self):
+        browser = (ROOT / "docs/diagnostics.mjs").read_text(encoding="utf-8")
+        self.assertEqual(browser, render(), "Run python3 tools/export_diagnostics.py")
+
+    def test_diagnostics_and_working_examples(self):
+        cases = json.loads((ROOT / "tests/diagnostics.json").read_text(encoding="utf-8"))
+        self.assertEqual({case["code"] for case in cases}, set(DIAGNOSTICS))
+        for case in cases:
+            with self.subTest(source=case["source"]):
+                with self.assertRaises(LanguageError) as ctx:
+                    self.run_source(case["source"])
+                error = ctx.exception
+                self.assertEqual(error.code, case["code"])
+                self.assertEqual(str(error), case["message"])
+                self.assertEqual(error.example, case["example"])
+                self.assertEqual(self.run_source(error.example), case["output"])
+
+    def test_cli_keeps_output_and_points_to_the_original_word(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "mistake.semen"
+            path.write_text('print "Start"\n\tprint "x" plus 1\n', encoding="utf-8")
+            result = subprocess.run([sys.executable, str(ROOT / "semen.py"), str(path)],
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "Start\n")
+        self.assertIn("2:12: can't join text and a number with 'plus'", result.stderr)
+        self.assertIn('      print "x" plus 1\n                ^', result.stderr)
+        self.assertIn('Working example\n  print "Total:"\n  print 42', result.stderr)
 
 
 if __name__ == "__main__":

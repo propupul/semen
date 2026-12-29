@@ -40,5 +40,11 @@
   {"name":"reserved name","source":"let end be 5","error":"reserved word"},
   {"name":"misplaced otherwise","source":"otherwise","error":"unexpected 'otherwise'"},
   {"name":"duplicate parameter","source":"define f(a, a)\nend","error":"duplicate parameter"},
-  {"name":"empty program","source":"// Nothing to do.\n\n","output":[]}
+  {"name":"empty program","source":"// Nothing to do.\n\n","output":[]},
+  {"name":"classic contextual names","source":"let end=2; let plus=3; print end+plus;","output":["5"]},
+  {"name":"classic multiline function with readable name","source":"fn set(n) {\n    return n*2;\n}\nprint set(3);","output":["6"]},
+  {"name":"punctuation in text and comments","source":"let value be \";: {}\" // ; {}\nprint value","output":[";: {}"]},
+  {"name":"one valid classic print","source":"print 1;","output":["1"]},
+  {"name":"set uses an existing name","source":"let y be 2\nset y to 3\nprint y","output":["3"]},
+  {"name":"then remains a valid identifier","source":"let then be 3\nprint 4 is greater than then","output":["true"]}
 ]
