@@ -1,0 +1,15 @@
+// Blood walked so Semen could swim.
+print "Hello, world!";
+
+fn factorial(n) {
+    if n <= 1 {
+        return 1;
+    }
+    return n * factorial(n - 1);
+}
+
+let i = 1;
+while i <= 5 {
+    print factorial(i);
+    i = i + 1;
+}
