@@ -10,11 +10,50 @@
 
 **Promise:** We take software development seriously. We take ourselves considerably less seriously.
 
+**Semen is not about writing fewer lines of code. It's about leaving fewer people confused.**
+
+*Conceived as a joke. Developed with purpose.*
+
 Semen is a small, deterministic programming language with an unserious identity. Its readable syntax uses familiar English words instead of requiring braces and semicolons. It does not use AI to guess what a program means.
 
 **S**imple **E**xpression, **M**inimal **E**xecution **N**otation.
 
 This is an independent parody project, not a fork or official successor to Blood, and not affiliated with Blood, Anomaly, or OpenCode. No premature benchmark claims.
+
+## Why Semen instead of Python?
+
+Python is an excellent, mature general-purpose programming language. Semen isn't trying to replace it. Our priority is that people who have never written code can still read a program, understand its intent, and discuss it with the people who maintain it.
+
+**Python**
+
+```python
+temperature = 82
+if temperature >= 78:
+    print("Too warm")
+```
+
+**Semen**
+
+```text
+let temperature be 82
+if temperature is at least 78
+    print "Too warm"
+end
+```
+
+Both print `Too warm`. Semen favors explicit wording over compact notation, even when that means more typing.
+
+Three questions guide every new feature:
+
+1. Can a non-programmer understand what it does?
+2. Can a professional use it to solve a real problem?
+3. Does it introduce unnecessary complexity?
+
+We're building toward practical, reviewable automation as well as education. The current language is experimental; Python has a much larger ecosystem, and Semen's real-world automation APIs are still planned.
+
+**Fewer confused people. More productive ones.**
+
+*Simple enough for your first time. Powerful enough for regular use.*
 
 ## Your first time with Semen
 
