@@ -1,20 +1,24 @@
-import {examples} from "./examples.mjs";
+import {examples, diskAlert, reviewRules} from "./examples.mjs";
+import {run} from "./interpreter.mjs";
 const byId=id=>document.getElementById(id);
 const code=byId("code"),highlight=byId("highlight"),gutter=byId("line-numbers"),example=byId("example"),output=byId("output"),status=byId("status"),timing=byId("timing"),runButton=byId("run");
 let active=null,timer=null,mode="normal",replay=null,stepIndex=0,activeLine=null;
 const tokenPattern=/(\/\/[^\n]*|"(?:[^"\\\r\n]|\\[^\r\n])*"|\b(?:define|fn|let|be|set|to|return|if|otherwise|else|while|for|each|in|end|print|true|false|nil|is|at|least|most|greater|less|than|not|plus|minus|times|divided|by|modulo|and|or)\b|\b[0-9]+\b)/g;
+function colorize(row,line){
+  let last=0;
+  for(const match of line.matchAll(tokenPattern)){
+    row.append(document.createTextNode(line.slice(last,match.index)));
+    const span=document.createElement("span"),v=match[0];span.className=v.startsWith("//")?"comment":v.startsWith('"')?"str":/^\d/.test(v)?"num":"kw";span.textContent=v;row.append(span);last=match.index+v.length;
+  }
+  row.append(document.createTextNode(line.slice(last)));
+}
 function renderEditor(){
   const frag=document.createDocumentFragment(),numbers=document.createDocumentFragment();
   code.value.split("\n").forEach((line,i)=>{
     const row=document.createElement("span"),num=document.createElement("span");
     row.className="code-line";num.className="gutter-line";num.textContent=i+1;
     if(i+1===activeLine){row.classList.add("executed");num.classList.add("executed");}
-    let last=0;
-    for(const match of line.matchAll(tokenPattern)){
-      row.append(document.createTextNode(line.slice(last,match.index)));
-      const span=document.createElement("span"),v=match[0];span.className=v.startsWith("//")?"comment":v.startsWith('"')?"str":/^\d/.test(v)?"num":"kw";span.textContent=v;row.append(span);last=match.index+v.length;
-    }
-    row.append(document.createTextNode(line.slice(last)||"\u200b"));frag.append(row);numbers.append(num);
+    colorize(row,line);if(!line)row.append("\u200b");frag.append(row);numbers.append(num);
   });
   highlight.replaceChildren(frag);gutter.replaceChildren(numbers);sync();
 }
@@ -108,7 +112,7 @@ function renderStep(){
   timing.textContent=final?data.ms.toFixed(1)+" ms":"";
 }
 function moveStep(i){if(!replay)return;stepIndex=Math.max(0,Math.min(i,replay.steps.length-1));renderStep();}
-function runCode(){
+function runCode({focusReplay=false}={}){
   if(active){stop();return;}
   clearReplay();showOutput([], "",mode==="trace"?"Recording execution…":"Running…");setStatus("Running");timing.textContent="";running(true);
   let worker;try{worker=new Worker(new URL("./worker.mjs",import.meta.url),{type:"module"});}catch(e){finish();showOutput([],"Unable to start the browser runtime: "+e.message);setStatus("Runtime error","error");return;}
@@ -122,7 +126,9 @@ function runCode(){
       if(!last||!["complete","error"].includes(last.kind)||data.traceLimited){
         steps.push({kind:"result",line:null,description:data.ok?"Full execution finished. Compare the final output with your prediction.":"Execution stopped with an error. Review the diagnostic below.",outputCount:data.lines.length});
       }
-      replay={data,source,steps};byId("trace-nav").hidden=false;moveStep(0);return;
+      replay={data,source,steps};byId("trace-nav").hidden=false;moveStep(0);
+      if(focusReplay)byId("trace-next").focus({preventScroll:true});
+      return;
     }
     showOutput(data.lines||[],data.ok?"":formatDiagnostic(data.message,source),"Program completed without output.");
     setStatus(data.ok?"Completed":"Execution error",data.ok?"success":"error");timing.textContent=data.ms.toFixed(1)+" ms";
@@ -131,11 +137,11 @@ function runCode(){
   timer=setTimeout(()=>{if(active!==worker)return;finish();setStatus("Execution limit","error");showOutput([],"Error: playground time limit reached.");},2000);
   worker.postMessage({source,trace});
 }
-function loadExample(){
+function loadExample({source}={}){
   if(active)finish();
   clearReplay();
   const chosen=examples[example.value];
-  code.value=chosen.source;code.scrollTop=0;code.scrollLeft=0;renderEditor();
+  code.value=source??chosen.source;code.scrollTop=0;code.scrollLeft=0;renderEditor();
   byId("prediction").value="";
   byId("lesson-hint").hidden=!chosen.lesson;
   byId("lesson-text").textContent=chosen.lesson||"";
@@ -161,7 +167,7 @@ code.addEventListener("keydown",e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();runCode();}
   if(e.key==="Tab"&&!e.shiftKey){e.preventDefault();const start=code.selectionStart,end=code.selectionEnd;code.setRangeText("    ",start,end,"end");edited();}
 });
-example.addEventListener("change",loadExample);
+example.addEventListener("change",()=>loadExample());
 for(const button of document.querySelectorAll("[data-lesson]"))button.addEventListener("click",()=>{
   example.value=button.dataset.lesson;setMode("trace");loadExample();
   byId("playground").scrollIntoView({behavior:"auto",block:"start"});
@@ -173,13 +179,67 @@ byId("trace-restart").addEventListener("click",()=>moveStep(0));
 byId("trace-prev").addEventListener("click",()=>moveStep(stepIndex-1));
 byId("trace-next").addEventListener("click",()=>moveStep(stepIndex+1));
 byId("trace-end").addEventListener("click",()=>moveStep(replay.steps.length-1));
-byId("reset").addEventListener("click",loadExample);
-byId("run").addEventListener("click",runCode);
+byId("reset").addEventListener("click",()=>loadExample());
+byId("run").addEventListener("click",()=>runCode());
 byId("copy-code").addEventListener("click",()=>copyText(byId("copy-code"),code.value));
 byId("copy-install").addEventListener("click",()=>copyText(byId("copy-install"),byId("install-code").textContent));
 byId("download").addEventListener("click",()=>{
   const url=URL.createObjectURL(new Blob([code.value],{type:"text/plain;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download="main.semen";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 byId("clear-output").addEventListener("click",()=>{if(active)finish();clearReplay();output.textContent="";output.className="";setStatus("Ready");timing.textContent="";});
+// Only the fixed exercise uses the interpreter directly. Free-form editor
+// programs continue to run in a terminable worker.
+const comparison=document.createElement("select");
+comparison.id="review-comparison";
+comparison.setAttribute("aria-label","Compare disk usage with 90 percent");
+for(const rule of reviewRules)comparison.add(new Option(rule,rule));
+const [prefix,suffix]=diskAlert().split(reviewRules[0]);
+colorize(byId("review-code"),prefix);
+byId("review-code").append(comparison);
+colorize(byId("review-code"),suffix);
+
+function clearChecks(){
+  const original=comparison.value===reviewRules[0];
+  byId("review-version").textContent=original?"Sample AI draft":"Your revision";
+  byId("review-reset").disabled=original;
+  byId("review-results").hidden=true;
+  byId("review-rows").replaceChildren();
+  byId("review-summary").textContent="";
+}
+comparison.addEventListener("change",clearChecks);
+byId("review-reset").addEventListener("click",()=>{
+  comparison.value=reviewRules[0];clearChecks();comparison.focus();
+});
+byId("review-test").addEventListener("click",()=>{
+  clearChecks();
+  const misses=[];
+  for(const usage of [89,90,91]){
+    const expected=usage<90?"Everything is fine":"Disk space is running low";
+    const actual=run(diskAlert(usage,comparison.value)).join("\n");
+    const matched=expected===actual;
+    if(!matched)misses.push(usage+"%");
+    const row=document.createElement("tr");
+    row.className=matched?"match":"miss";
+    for(const value of [usage+"%",expected,actual,matched?"Pass":"Fail"]){
+      const cell=document.createElement(row.cells.length?"td":"th");
+      if(!row.cells.length)cell.scope="row";
+      cell.textContent=value;row.append(cell);
+    }
+    byId("review-rows").append(row);
+  }
+  byId("review-results").hidden=false;
+  byId("review-summary").textContent=misses.length
+    ?"The rule misses "+misses.join(" and ")+". Which comparison includes 90% and everything above it?"
+    :"All three cases pass. You just reviewed and corrected an AI draft.";
+});
+byId("review-open").addEventListener("click",()=>{
+  const source=diskAlert(90,comparison.value);
+  if(code.value!==examples[example.value].source && code.value!==source &&
+     !window.confirm("Replace your edited playground code with the 90% example?"))return;
+  example.value="review";setMode("trace");loadExample({source});
+  byId("playground").scrollIntoView({block:"start"});
+  runCode({focusReplay:true});
+});
+
 document.querySelector(".editor").classList.add("ready");
 loadExample();

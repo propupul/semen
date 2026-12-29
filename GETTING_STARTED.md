@@ -85,6 +85,19 @@ Output: `32`
 
 **Make it yours:** Total a shopping list with your own prices.
 
+## Review an AI draft
+
+You asked for a warning whenever disk usage is 90% or higher. Can you catch a mistake in the draft before running it?
+
+Open **Review AI code** on the website. You can also [start the playground locally](README.md#reproduction-lab) and open [the exercise](http://localhost:8000/#review). The program uses sample numbers. It never reads your disk.
+
+1. Read the condition aloud. Predict what the program will print at exactly 90%.
+2. Choose **Test three cases**. Compare the requested behavior with the actual output at 89%, 90%, and 91%.
+3. Change the highlighted comparison and run the checks again. Find the wording that passes all three.
+4. Choose **Step through at 90%**. In Conception Mode, use **Next step** to see which branch the program takes.
+
+Try the same review with a different threshold. Which three values would you choose if the warning should start at 75%?
+
 ## When something goes wrong
 
 ```text

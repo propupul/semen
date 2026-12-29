@@ -1,4 +1,21 @@
+// Keep the review exercise and the editable playground example in sync.
+export const reviewRules = ["is greater than", "is", "is at least"];
+export function diskAlert(usage = 90, comparison = reviewRules[0]) {
+  if (!reviewRules.includes(comparison) || !Number.isInteger(usage) || usage < 0 || usage > 100) {
+    throw new RangeError("Choose a valid disk usage and comparison.");
+  }
+  return `let usage be ${usage}
+
+if usage ${comparison} 90
+    print "Disk space is running low"
+otherwise
+    print "Everything is fine"
+end
+`;
+}
+
 export const examples={
+  review:{name:"Review AI code",source:diskAlert(),lesson:"The warning should start at 90%. Which branch runs when usage is exactly 90?",make:"Change the threshold to 75%. Test the values just below, at, and above it."},
   hello:{name:"First words",source:`// Your first time with Semen.
 print "Hello, world!"
 print "Blood walked so Semen could swim."

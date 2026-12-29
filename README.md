@@ -18,7 +18,9 @@ Output: `Too warm`.
 
 If you understood that program without ever having written code, we're doing something right.
 
-Semen is an experimental, deterministic programming language designed for human comprehension. Our goal is to make software logic understandable to beginners while developing capabilities useful to experienced programmers.
+**Easy to write. Easy to read. Easy to verify.**
+
+Semen is an experimental programming language for people learning to code and people who want to check what an AI wrote. If you know the rule a program should follow, you should be able to help review it.
 
 **Conceived as a joke. Developed with purpose.**
 
@@ -37,13 +39,34 @@ else:
 
 Both programs do the same thing. Semen favors explicit wording and clear block endings over concise notation, so people who don't program can still read and discuss the logic.
 
-Every feature should answer three questions:
-
-- Can a non-programmer understand what it does?
-- Can a programmer use it to solve a real problem?
-- Does it avoid unnecessary complexity?
-
 **Semen is not about writing fewer lines of code. It's about leaving fewer people confused.**
+
+## Artificial intelligence. Natural reproduction.
+
+You ask an AI to warn you when disk usage reaches 90%. Would this draft warn you at exactly 90%?
+
+```text
+let usage be 90
+
+if usage is greater than 90
+    print "Disk space is running low"
+otherwise
+    print "Everything is fine"
+end
+```
+
+<details>
+<summary>Check your answer</summary>
+
+It prints `Everything is fine`. With whole percentages, `is greater than 90` waits until 91% to warn you.
+
+Change `is greater than` to `is at least`. Now try 89%, 90%, and 91%. You should get the all-clear once and a warning twice.
+
+If you spotted that before running the code, congratulations. You just did a code review.
+
+</details>
+
+[Try the review exercise](GETTING_STARTED.md#review-an-ai-draft) with sample values in the browser. These checks cover one rule. They can't establish that an entire program is correct or secure.
 
 ## Get started
 
@@ -71,7 +94,7 @@ Want to experiment without running the CLI? Start the browser playground from th
 python3 -m http.server 8000 --directory docs
 ```
 
-Open [http://localhost:8000](http://localhost:8000). Edit code and run it locally in the browser; the playground has bounded execution and output.
+Open [the playground](http://localhost:8000) or jump to [the AI code review](http://localhost:8000/#review). Code runs locally in your browser with limits on execution and output.
 
 **Conception Mode** lets you predict the output, record a real execution, and replay it one step at a time. See which instructions ran, why a branch was chosen, what variables held at each step, and what had been printed so far. Then change the code, record it again, or make your own program. This is a browser-only inspection feature, not a change to language syntax.
 

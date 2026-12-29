@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {run,LanguageError} from "../docs/interpreter.mjs";
-import {examples} from "../docs/examples.mjs";
+import {examples, diskAlert, reviewRules} from "../docs/examples.mjs";
 const cases=[
  ["print 2+3*4; print (2+3)*4; print -2*3;",["14","20","-6"]],
  ["print -7/3; print -7%3; print 7/3;",["-3","2","2"]],
@@ -143,6 +143,33 @@ check("All shared cases behave identically with tracing enabled",()=>{
     if(c.error)assert.ok(r.error?.message.includes(c.error),c.name);
     else{assert.equal(r.error,null,c.name);assert.deepEqual(r.lines,c.output,c.name);}
   }
+});
+check("Review choices run the actual disk rule at and around 90%",()=>{
+  assert.equal(examples.review.source,diskAlert());
+  assert.deepEqual(reviewRules,["is greater than","is","is at least"]);
+  const expectedWarnings={
+    "is greater than":[false,false,true],
+    "is":[false,true,false],
+    "is at least":[false,true,true]
+  };
+  for(const rule of reviewRules){
+    for(const [i,usage] of [89,90,91].entries()){
+      const program=diskAlert(usage,rule);
+      const warning=expectedWarnings[rule][i];
+      if(rule!=="is"){
+        const variant=rule==="is at least"?"corrected":"draft";
+        const fixture=shared.find(test=>test.name===`disk alert ${variant} at ${usage}%`);
+        assert.equal(program,fixture.source);
+      }
+      const r=recorded(program);
+      assert.equal(r.error,null);
+      assert.deepEqual(r.lines,[warning?"Disk space is running low":"Everything is fine"]);
+      assert.equal(r.trace.find(t=>t.kind==="print").line,warning?4:6);
+      assert.equal(lookup(r.trace.find(t=>t.kind==="condition"),"usage").value,String(usage));
+    }
+  }
+  assert.throws(()=>diskAlert(90,"invalid"),RangeError);
+  assert.throws(()=>diskAlert("90"),RangeError);
 });
 console.log(`${checks} trace checks passed.`);
 // Run the actual worker message handler in Node using a minimal self mock.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Semen: the unofficial spiritual successor to Blood. English-like programming for everyone, with a live browser playground.">
+  <meta name="description" content="Learn to program and review AI-written code in plain English with Semen. Test a rule and step through the results in your browser.">
   <meta name="theme-color" content="#101211">
   <title>Semen — the next generation of programming</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -14,7 +14,7 @@
     <div class="nav wrap">
       <a class="brand" href="#top" aria-label="Semen home">semen<span>.</span></a>
       <nav aria-label="Main navigation">
-        <a href="#playground">Playground</a><a href="#first-time">Learn</a><a href="#roadmap">Roadmap</a>
+        <a href="#playground">Playground</a><a href="#review">Review AI code</a><a href="#first-time">Learn</a><a href="#roadmap">Roadmap</a>
       </nav>
       <a class="git-link" href="https://github.com/propupul/semen">GitHub</a>
     </div>
@@ -30,11 +30,11 @@
           <a class="button secondary" href="https://github.com/propupul/semen">View source</a>
         </div>
       </div>
-      <div class="hero-aside" aria-label="Language properties">
+      <div class="hero-aside" aria-label="Design principles">
         <div class="aside-label">OUR MISSION</div>
-        <div class="signal"><div><strong>Understandable to everyone</strong><small>If you can read it, you can reproduce it.</small></div></div>
-        <div class="signal"><div><strong>Actually executable</strong><small>The name is the joke. The code works.</small></div></div>
-        <div class="signal"><div><strong>Independent</strong><small>No shared DNA with Blood. No premature optimization.</small></div></div>
+        <div class="signal"><div><strong>Easy to write.</strong><small>Start with a rule in everyday words.</small></div></div>
+        <div class="signal"><div><strong>Easy to read.</strong><small>If you can read it, you can reproduce it.</small></div></div>
+        <div class="signal"><div><strong>Easy to verify.</strong><small>Check what the code does, even when AI wrote it.</small></div></div>
       </div>
     </section>
 
@@ -45,7 +45,7 @@
           <div class="file-label"><span class="file-icon">S</span><span>main.semen</span></div>
           <div class="lab-controls">
             <label class="sr-only" for="example">Example program</label>
-            <select id="example"><option value="access">Make a decision</option><option value="hello">First words</option><option value="variables">Remember a value</option><option value="expenses">Work through a list</option><option value="factorial">Factorial</option><option value="fibonacci">Fibonacci</option><option value="branching">Conditions &amp; functions</option><option value="error">Error reporting</option><option value="classic">Classic 0.1 syntax</option></select>
+            <select id="example"><option value="access">Make a decision</option><option value="review">Review AI code</option><option value="hello">First words</option><option value="variables">Remember a value</option><option value="expenses">Work through a list</option><option value="factorial">Factorial</option><option value="fibonacci">Fibonacci</option><option value="branching">Conditions &amp; functions</option><option value="error">Error reporting</option><option value="classic">Classic 0.1 syntax</option></select>
             <button id="reset" class="mini-button" type="button">Reset</button>
             <button id="copy-code" class="mini-button" type="button">Copy</button>
             <button id="download" class="mini-button" type="button">Download</button>
@@ -102,6 +102,31 @@
         </div>
         <div class="lesson-hint" id="lesson-hint" hidden><strong>Try this:</strong> <span id="lesson-text"></span> <span id="make-task" hidden></span></div>
         <div class="lab-footer"><span>Runs locally in your browser. No code leaves your device.</span><span>Experimental · v0.2.1</span></div>
+      </div>
+    </section>
+
+    <section class="review-section wrap" id="review" aria-labelledby="review-title">
+      <div class="review-brief">
+        <h2 id="review-title">Artificial intelligence.<br><span>Natural reproduction.</span></h2>
+        <p>You ask an AI for a disk space alert.</p>
+        <blockquote>“Warn me when disk usage reaches 90%.”</blockquote>
+        <p>Would this draft warn you at exactly 90%? Read it first. Then test it, change the highlighted words, and try again.</p>
+        <p class="review-note">The exercise uses sample numbers. Your disk stays out of it.</p>
+      </div>
+      <div class="review-workbench">
+        <div class="review-head"><h3 id="review-version">Sample AI draft</h3><button type="button" class="clear-button" id="review-reset" disabled>Restore draft</button></div>
+        <pre class="review-code"><code id="review-code"></code></pre>
+        <div class="review-actions">
+          <button class="run-button" type="button" id="review-test">Test three cases</button>
+          <button class="mini-button" type="button" id="review-open">Step through at 90%</button>
+        </div>
+        <div id="review-results" hidden>
+          <table aria-label="Disk alert test results">
+            <thead><tr><th scope="col">Usage</th><th scope="col">Expected</th><th scope="col">Program printed</th><th scope="col">Result</th></tr></thead>
+            <tbody id="review-rows"></tbody>
+          </table>
+        </div>
+        <p id="review-summary" role="status"></p>
       </div>
     </section>
 
@@ -173,7 +198,7 @@ python3 semen.py examples/first_time.semen</pre></div>
     </section>
   </main>
   <footer>
-    <div class="wrap footer-inner"><div><a class="brand" href="#top">semen<span>.</span></a><p>Designed from conception.</p></div><div class="footer-right"><a href="https://github.com/propupul/semen">Source code</a><a href="https://github.com/propupul/semen/issues">Report a bug</a><p>An independent parody and experimental language. Not affiliated with Blood, Anomaly, or OpenCode.</p></div></div>
+    <div class="wrap footer-inner"><div><a class="brand" href="#top">semen<span>.</span></a><p>Designed from conception.</p></div><div class="footer-right"><a href="https://github.com/propupul/semen">Source code</a><a href="https://github.com/propupul/semen/issues">Report a bug</a><p>No shared DNA with Blood. No affiliation with Blood, Anomaly, or OpenCode.</p></div></div>
   </footer>
   <script type="module" src="app.mjs"></script>
 </body>
