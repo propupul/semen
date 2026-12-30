@@ -171,6 +171,14 @@ The Python CLI and browser runtime share conformance cases. Both test the error 
 
 Node.js 22+ is recommended for the browser tests. Bug reports and pull requests are welcome; reproduction steps are appreciated.
 
+The differential test runs both interpreters on thousands of random programs and fails if they disagree on any output, message, working example or selection:
+
+```sh
+python3 tests/differential.py --seed 1
+```
+
+Each seed always generates the same programs. A failure prints a command such as `python3 tests/differential.py --seed 1 --case 42` that shows the program and both results. The run also fails if fewer than 90% of the generated valid programs run to the end, so two interpreters that reject everything the same way can't pass. CI runs seeds 1–3 on every push and a new seed each night.
+
 **We take software development seriously. We take ourselves considerably less seriously.**
 
 *Easy to conceive. Simple to execute. Impossible to forget.*
