@@ -1,0 +1,54 @@
+name: Differential tests
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed to run (shown in the log of any failing run)
+        required: true
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  fixed-seeds:
+    # The same programs on every push, so a failure always reproduces.
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    name: Python and browser agree (seed ${{ matrix.seed }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare both interpreters on 5,000 random programs of each kind
+        run: python tests/differential.py --seed ${{ matrix.seed }} --count 5000
+
+  new-seed:
+    # Explore new programs each night. The seed is the run number, printed in
+    # the log, so any failure reproduces locally with the same --seed.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Python and browser agree (new seed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare both interpreters on 20,000 random programs of each kind
+        run: python tests/differential.py --seed ${{ inputs.seed || github.run_number }} --count 20000
