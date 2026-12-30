@@ -1,9 +1,14 @@
 """Differential test: compare the Python and browser interpreters on random programs.
 
 Each run mutates a fixed corpus (the example programs and the shared test cases)
-into broken or unusual programs, runs every program through both interpreters
-and fails if they disagree on output, error message, diagnostic code, working
-example or selection. A crash in either interpreter also fails the run.
+into broken or unusual programs, and also writes new valid programs. It runs every
+program through both interpreters and fails if they disagree on output, error
+message, diagnostic code, working example or selection. A crash in either
+interpreter also fails the run.
+
+Agreement alone isn't enough: the run also fails if fewer than 90% of the valid
+programs run to the end in both interpreters, so two interpreters that reject
+everything the same way can't pass.
 
 Runs are reproducible. Case N of seed S is always the same program, on any
 platform and Python version, provided the corpus files are unchanged. The
@@ -30,6 +35,16 @@ from semen import Interpreter, LanguageError  # noqa: E402
 NODE_RUNNER = ROOT / "tests" / "differential_node.mjs"
 PYTHON_TIMEOUT = 2.0  # seconds per program; the browser stops runaway loops itself
 MASK = (1 << 64) - 1
+MAX_SEED = 2 ** 63 - 1
+# Valid programs must mostly run to the end in both interpreters. Otherwise the
+# harness could pass while comparing only identical errors.
+MIN_VALID_RUN = 0.90
+# Mutated programs are mostly errors by design. Require only that they're compared.
+MIN_MUTATED_COMPARED = 0.50
+# Below this many programs, chance alone can miss the thresholds; they become warnings.
+MIN_COUNT_FOR_THRESHOLDS = 1000
+# Python refuses to print integers above this many digits (Python 3.11+, some 3.9/3.10 patches).
+INT_DIGITS_LIMIT = "integer string conversion"
 
 # Words and symbols that beginners mistype, plus punctuation from other languages.
 VOCABULARY = [
@@ -245,9 +260,13 @@ def run_python(source):
         return {"status": "error", "output": output, "message": str(error), "code": error.code,
                 "example": error.example,
                 "selection": list(error.selection) if error.selection else None}
-    except (Timeout, RecursionError, ValueError, OverflowError) as error:
+    except (Timeout, RecursionError) as error:
         # The command line has no execution limits. These are its limit failures.
         return {"status": "limit", "detail": type(error).__name__, "output": output}
+    except ValueError as error:
+        if INT_DIGITS_LIMIT in str(error):
+            return {"status": "limit", "detail": "integer too large to print", "output": output}
+        return {"status": "crash", "detail": f"ValueError: {error}", "output": output}
     except Exception as error:  # noqa: BLE001 - any other exception is a crash
         return {"status": "crash", "detail": f"{type(error).__name__}: {error}", "output": output}
     finally:
@@ -269,7 +288,7 @@ def run_browser(sources):
 def compare(sources, label):
     python = [run_python(source) for source in sources]
     browser = run_browser(sources)
-    tally = {"same": 0, "limit": 0, "crash": 0, "different": 0}
+    tally = {"same": 0, "ran": 0, "errors": 0, "limit": 0, "crash": 0, "different": 0}
     failures = []
     for index, (source, py, js) in enumerate(zip(sources, python, browser)):
         if "crash" in (py["status"], js["status"]):
@@ -279,15 +298,29 @@ def compare(sources, label):
             tally["limit"] += 1  # The two runtimes have different limits by design.
         elif py == js:
             tally["same"] += 1
+            # Count only results both interpreters agree on.
+            tally["ran" if py["status"] == "ok" else "errors"] += 1
         else:
             tally["different"] += 1
             failures.append((index, source, py, js))
-    statuses = [r["status"] for r in python]
-    print(f"{label}: {len(sources)} programs, {tally['same']} identical, "
-          f"{statuses.count('ok')} ran, {statuses.count('error')} errors, "
+    print(f"{label}: {len(sources)} programs, {tally['same']} identical "
+          f"({tally['ran']} ran, {tally['errors']} errors), "
           f"{tally['limit']} skipped at a limit, {tally['crash']} crashes, "
           f"{tally['different']} differences")
     return tally, failures
+
+
+def coverage_problems(mutated, valid, count):
+    """Return the reasons a run compared too little to be trusted."""
+    problems = []
+    if mutated["same"] < count * MIN_MUTATED_COMPARED:
+        problems.append(f"only {mutated['same']} of {count} mutated programs were compared "
+                        f"(minimum {MIN_MUTATED_COMPARED:.0%})")
+    if valid["ran"] < count * MIN_VALID_RUN:
+        problems.append(f"only {valid['ran']} of {count} valid programs ran to the end in both "
+                        f"interpreters (minimum {MIN_VALID_RUN:.0%}). The generator may no longer "
+                        "produce valid programs, or both interpreters reject them the same way.")
+    return problems
 
 
 def report(failures, seed, kind, show):
@@ -303,11 +336,23 @@ def report(failures, seed, kind, show):
         print(f"\n... and {len(failures) - show} more")
 
 
+def bounded_int(low, high):
+    def parse(text):
+        # Only ASCII digits: str.isdigit() would also accept digits such as '١٢'.
+        if not re.fullmatch(r"[0-9]{1,19}", text) or not low <= int(text) <= high:
+            raise argparse.ArgumentTypeError(f"expected a whole number from {low} to {high}, got {text!r}")
+        return int(text)
+    return parse
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--seed", type=int, default=1, help="seed for the random programs (default 1)")
-    parser.add_argument("--count", type=int, default=5000, help="number of programs of each kind (default 5000)")
-    parser.add_argument("--case", type=int, help="print one generated program and both results, then exit")
+    parser.add_argument("--seed", type=bounded_int(0, MAX_SEED), default=1,
+                        help="seed for the random programs (default 1)")
+    parser.add_argument("--count", type=bounded_int(1, 1_000_000), default=5000,
+                        help="number of programs of each kind (default 5000)")
+    parser.add_argument("--case", type=bounded_int(0, 10 ** 9),
+                        help="print one generated program and both results, then exit")
     parser.add_argument("--kind", choices=["mutated", "valid"], default="mutated",
                         help="which generator --case refers to (default mutated)")
     parser.add_argument("--show", type=int, default=10, help="maximum failures to print (default 10)")
@@ -333,11 +378,16 @@ def main():
     report(mutated_failures, args.seed, "mutated", args.show)
     report(valid_failures, args.seed, "valid", args.show)
 
-    # Guard against a harness that passes only because it compares nothing.
-    for label, tally in (("mutated", mutated_tally), ("valid", valid_tally)):
-        if args.count and tally["same"] < args.count // 2:
-            print(f"\nOnly {tally['same']} of {args.count} {label} programs were compared. Check the limits.")
-            return 1
+    # Guard against a harness that passes only because it compares too little.
+    problems = coverage_problems(mutated_tally, valid_tally, args.count)
+    enforced = args.count >= MIN_COUNT_FOR_THRESHOLDS
+    for problem in problems:
+        if enforced:
+            print(f"\nInsufficient coverage: {problem}")
+        else:
+            print(f"\nWarning (not enforced below {MIN_COUNT_FOR_THRESHOLDS} programs): {problem}")
+    if problems and enforced:
+        return 1
     return 1 if base_failures or mutated_failures or valid_failures else 0
 
 

@@ -177,7 +177,7 @@ The differential test runs both interpreters on thousands of random programs and
 python3 tests/differential.py --seed 1
 ```
 
-Each seed always generates the same programs. A failure prints a command such as `python3 tests/differential.py --seed 1 --case 42` that shows the program and both results. CI runs seeds 1–3 on every push and a new seed each night.
+Each seed always generates the same programs. A failure prints a command such as `python3 tests/differential.py --seed 1 --case 42` that shows the program and both results. The run also fails if fewer than 90% of the generated valid programs run to the end, so two interpreters that reject everything the same way can't pass. CI runs seeds 1–3 on every push and a new seed each night.
 
 **We take software development seriously. We take ourselves considerably less seriously.**
 
